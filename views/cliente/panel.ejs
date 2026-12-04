@@ -1,0 +1,54 @@
+<%- include('../partials/cabecera') %>
+<div class="cabecera-pagina">
+  <h1>Hola, <%= usuario.nombre.split(' ')[0] %> 👋</h1>
+  <a class="btn" href="/mi-cuenta/solicitar">Nueva solicitud</a>
+</div>
+
+<div class="tarjeta">
+  <h2>Mis préstamos</h2>
+  <% if (!prestamos.length) { %>
+    <p class="vacio">Aún no tienes préstamos. <a href="/mi-cuenta/solicitar">Solicita el primero</a>.</p>
+  <% } else { %>
+  <div class="tabla-wrap"><table>
+    <thead><tr><th>#</th><th>Desembolso</th><th class="num">Monto</th><th class="num">Cuota</th><th>Próximo pago</th><th class="num">Saldo</th><th>Estado</th><th></th></tr></thead>
+    <tbody>
+    <% prestamos.forEach(p => { %>
+      <tr>
+        <td><%= p.id %></td>
+        <td><%= fecha(p.fecha_desembolso) %></td>
+        <td class="num"><%= dinero(p.monto_cents) %></td>
+        <td class="num"><%= dinero(p.cuota_cents) %> <span class="texto-2 pequeno"><%= FRECUENCIAS[p.frecuencia].toLowerCase() %></span></td>
+        <td><%= fecha(p.proximo_vencimiento) %></td>
+        <td class="num"><%= dinero(p.saldo_cents) %></td>
+        <td><span class="etq etq-<%= p.estado %>"><%= { activo: 'Al día', en_mora: 'En mora', pagado: 'Pagado' }[p.estado] %></span></td>
+        <td><a href="/mi-cuenta/prestamos/<%= p.id %>">Ver plan</a></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table></div>
+  <% } %>
+</div>
+
+<div class="tarjeta">
+  <h2>Mis solicitudes</h2>
+  <% if (!solicitudes.length) { %>
+    <p class="vacio">No tienes solicitudes.</p>
+  <% } else { %>
+  <div class="tabla-wrap"><table>
+    <thead><tr><th>#</th><th>Fecha</th><th class="num">Monto</th><th>Plazo</th><th>Estado</th><th></th></tr></thead>
+    <tbody>
+    <% solicitudes.forEach(s => { %>
+      <tr>
+        <td><%= s.id %></td>
+        <td><%= fecha(s.creado_en) %></td>
+        <td class="num"><%= dinero(s.monto_cents) %></td>
+        <td><%= s.plazo %> cuotas <%= FRECUENCIAS[s.frecuencia].toLowerCase() %>es</td>
+        <td><span class="etq etq-<%= s.estado %>"><%= { pendiente: 'En revisión', aprobada: 'Aprobada', rechazada: 'Rechazada' }[s.estado] %></span></td>
+        <td><a href="/mi-cuenta/solicitudes/<%= s.id %>">Detalle</a></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table></div>
+  <% } %>
+</div>
+<%- include('../partials/pie') %>

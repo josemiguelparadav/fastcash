@@ -1,0 +1,86 @@
+<%- include('../partials/cabecera') %>
+<div class="cabecera-pagina">
+  <h1>Solicitud #<%= s.id %></h1>
+  <span class="etq etq-<%= s.estado %>"><%= s.estado %></span>
+</div>
+<div class="rejilla rejilla-2">
+  <div>
+    <div class="tarjeta">
+      <h2>Solicitante</h2>
+      <dl class="datos">
+        <dt>Nombre</dt><dd><a href="/admin/clientes/<%= s.usuario_id %>"><%= s.nombre %></a></dd>
+        <dt>CI</dt><dd><%= s.documento || '—' %></dd>
+        <dt>Correo</dt><dd><%= s.email %></dd>
+        <dt>Teléfono</dt><dd><%= s.telefono || '—' %></dd>
+        <dt>Historial</dt><dd><%= historial.prestamosPagados %> pagado(s) · <%= historial.prestamosActivos %> activo(s) · <%= historial.cuotasConAtraso %> cuota(s) con atraso</dd>
+      </dl>
+    </div>
+    <div class="tarjeta">
+      <h2>Datos de la solicitud</h2>
+      <dl class="datos">
+        <dt>Monto</dt><dd><%= dinero(s.monto_cents) %></dd>
+        <dt>Plazo</dt><dd><%= s.plazo %> cuotas <%= FRECUENCIAS[s.frecuencia].toLowerCase() %>es</dd>
+        <dt>Propósito</dt><dd><%= s.proposito || '—' %></dd>
+        <dt>Ingreso mensual</dt><dd><%= dinero(s.ingreso_mensual_cents) %></dd>
+        <dt>Gastos mensuales</dt><dd><%= dinero(s.gastos_mensuales_cents) %></dd>
+        <dt>Otras deudas / mes</dt><dd><%= dinero(s.deudas_mensuales_cents) %></dd>
+        <dt>Disponible / mes</dt><dd><%= dinero(detalle.disponibleCents) %></dd>
+        <dt>Empleo</dt><dd><%= (TIPOS_EMPLEO[s.tipo_empleo] || {}).etiqueta || s.tipo_empleo %> · <%= s.antiguedad_meses %> meses</dd>
+        <dt>Recibida</dt><dd><%= fecha(s.creado_en) %></dd>
+        <% if (s.estado !== 'pendiente') { %>
+          <dt>Revisada por</dt><dd><%= s.revisor || '—' %> el <%= fecha(s.revisado_en) %></dd>
+          <% if (s.motivo) { %><dt>Motivo</dt><dd><%= s.motivo %></dd><% } %>
+        <% } %>
+      </dl>
+    </div>
+  </div>
+
+  <div>
+    <div class="tarjeta">
+      <h2>Evaluación de crédito</h2>
+      <div class="score">
+        <div class="score-num"><%= s.score %></div>
+        <div>
+          <div>Riesgo <span class="etq etq-<%= s.nivel_riesgo %>"><%= s.nivel_riesgo %></span></div>
+          <div>Sugerencia <span class="etq etq-<%= s.recomendacion %>"><%= s.recomendacion %></span></div>
+          <div class="pequeno texto-2">Tasa sugerida: <%= s.tasa_sugerida %>% anual</div>
+        </div>
+      </div>
+      <% (detalle.alertas || []).forEach(a => { %><div class="aviso aviso-error pequeno"><%= a %></div><% }) %>
+      <% (detalle.factores || []).forEach(f => { %>
+        <div class="factor">
+          <div class="cab"><strong><%= f.nombre %></strong><span><%= f.puntos %>/<%= f.maximo %></span></div>
+          <div class="det"><%= f.detalle %></div>
+          <div class="barra"><i style="width:<%= Math.round(f.puntos / f.maximo * 100) %>%"></i></div>
+        </div>
+      <% }) %>
+    </div>
+
+    <% if (s.estado === 'pendiente') { %>
+    <div class="tarjeta formulario">
+      <h2>Aprobar y desembolsar</h2>
+      <form method="post" action="/admin/solicitudes/<%= s.id %>/aprobar">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <div class="fila">
+          <div class="campo"><label for="monto">Monto a desembolsar</label><input id="monto" name="monto" type="number" step="0.01" min="1" value="<%= num(s.monto_cents) %>" required></div>
+          <div class="campo"><label for="tasa_anual">Tasa anual (%)</label><input id="tasa_anual" name="tasa_anual" type="number" step="0.01" min="0" max="300" value="<%= s.tasa_sugerida %>" required></div>
+          <div class="campo"><label for="fecha_desembolso">Fecha de desembolso</label><input id="fecha_desembolso" name="fecha_desembolso" type="date" value="<%= hoy %>" required></div>
+        </div>
+        <p class="pequeno texto-2">Con la tasa sugerida: cuota de <strong><%= dinero(simulacion.cuotaCents) %></strong>, intereses totales <%= dinero(simulacion.totalInteresCents) %>.</p>
+        <button class="btn" type="submit" onclick="return confirm('¿Aprobar y crear el préstamo?')">Aprobar préstamo</button>
+      </form>
+    </div>
+    <div class="tarjeta formulario">
+      <h2>Rechazar</h2>
+      <form method="post" action="/admin/solicitudes/<%= s.id %>/rechazar">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <div class="campo"><label for="motivo">Motivo (visible para el cliente)</label><textarea id="motivo" name="motivo" rows="2" maxlength="500"><%= (detalle.alertas || []).join(' ') %></textarea></div>
+        <button class="btn btn-peligro" type="submit" onclick="return confirm('¿Rechazar la solicitud?')">Rechazar solicitud</button>
+      </form>
+    </div>
+    <% } else if (prestamo) { %>
+      <a class="btn" href="/admin/prestamos/<%= prestamo.id %>">Ver préstamo #<%= prestamo.id %></a>
+    <% } %>
+  </div>
+</div>
+<%- include('../partials/pie') %>

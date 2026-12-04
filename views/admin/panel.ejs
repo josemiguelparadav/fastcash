@@ -1,0 +1,52 @@
+<%- include('../partials/cabecera') %>
+<div class="cabecera-pagina"><h1>Panel de administración</h1><span class="texto-2"><%= fecha(hoy) %></span></div>
+<div class="rejilla rejilla-kpi">
+  <a class="kpi" href="/admin/solicitudes" style="text-decoration:none;color:inherit"><div class="etiqueta">Solicitudes pendientes</div><div class="valor"><%= kpi.pendientes %></div></a>
+  <div class="kpi"><div class="etiqueta">Préstamos activos</div><div class="valor"><%= kpi.activos %></div></div>
+  <a class="kpi <%= kpi.enMora ? 'alerta' : '' %>" href="/admin/prestamos?estado=en_mora" style="text-decoration:none;color:inherit"><div class="etiqueta">Préstamos en mora</div><div class="valor"><%= kpi.enMora %></div></a>
+  <div class="kpi"><div class="etiqueta">Clientes</div><div class="valor"><%= kpi.clientes %></div></div>
+</div>
+<div class="rejilla rejilla-kpi">
+  <div class="kpi"><div class="etiqueta">Cartera vigente (capital)</div><div class="valor"><%= dinero(kpi.carteraCapital) %></div></div>
+  <div class="kpi <%= kpi.carteraVencida ? 'alerta' : '' %>"><div class="etiqueta">Cartera vencida</div><div class="valor"><%= dinero(kpi.carteraVencida) %></div></div>
+  <div class="kpi"><div class="etiqueta">Total desembolsado</div><div class="valor"><%= dinero(kpi.desembolsado) %></div></div>
+  <div class="kpi"><div class="etiqueta">Cobrado este mes</div><div class="valor"><%= dinero(kpi.cobradoMes) %></div></div>
+</div>
+
+<div class="rejilla rejilla-2">
+  <div class="tarjeta">
+    <h2>Solicitudes por revisar</h2>
+    <% if (!ultimasSolicitudes.length) { %><p class="vacio">No hay solicitudes pendientes 🎉</p><% } else { %>
+    <div class="tabla-wrap"><table>
+      <thead><tr><th>Cliente</th><th class="num">Monto</th><th class="num">Score</th><th>Sugerencia</th></tr></thead>
+      <tbody><% ultimasSolicitudes.forEach(s => { %>
+        <tr><td><a href="/admin/solicitudes/<%= s.id %>"><%= s.nombre %></a></td><td class="num"><%= dinero(s.monto_cents) %></td><td class="num"><%= s.score %></td><td><span class="etq etq-<%= s.recomendacion %>"><%= s.recomendacion %></span></td></tr>
+      <% }) %></tbody>
+    </table></div>
+    <% } %>
+  </div>
+  <div class="tarjeta">
+    <h2>Vencimientos próximos 7 días</h2>
+    <% if (!proximos.length) { %><p class="vacio">Sin vencimientos próximos.</p><% } else { %>
+    <div class="tabla-wrap"><table>
+      <thead><tr><th>Vence</th><th>Cliente</th><th>Cuota</th><th class="num">Pendiente</th></tr></thead>
+      <tbody><% proximos.forEach(c => { %>
+        <tr><td><%= fecha(c.fecha_vencimiento) %></td><td><a href="/admin/prestamos/<%= c.prestamo_id %>"><%= c.nombre %></a></td><td>#<%= c.numero %></td><td class="num"><%= dinero(c.monto_cents - c.pagado_cents) %></td></tr>
+      <% }) %></tbody>
+    </table></div>
+    <% } %>
+  </div>
+</div>
+
+<div class="tarjeta">
+  <h2>Clientes en mora</h2>
+  <% if (!morosos.length) { %><p class="vacio">No hay clientes en mora.</p><% } else { %>
+  <div class="tabla-wrap"><table>
+    <thead><tr><th>Préstamo</th><th>Cliente</th><th>Teléfono</th><th>Vencido desde</th><th class="num">Monto vencido</th></tr></thead>
+    <tbody><% morosos.forEach(m => { %>
+      <tr class="vencida"><td><a href="/admin/prestamos/<%= m.id %>">#<%= m.id %></a></td><td><%= m.nombre %></td><td><%= m.telefono || '—' %></td><td><%= fecha(m.desde) %></td><td class="num"><%= dinero(m.vencido) %></td></tr>
+    <% }) %></tbody>
+  </table></div>
+  <% } %>
+</div>
+<%- include('../partials/pie') %>

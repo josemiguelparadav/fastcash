@@ -1,0 +1,55 @@
+<%- include('../partials/cabecera') %>
+<div style="max-width:720px;margin:0 auto">
+<h1>Solicitar préstamo</h1>
+<p class="texto-2">Completa tus datos. Recibirás una evaluación preliminar al instante.</p>
+<%- include('../partials/errores') %>
+<form method="post" action="/mi-cuenta/solicitar" class="formulario">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <div class="tarjeta">
+    <h2>El préstamo</h2>
+    <div class="fila">
+      <div class="campo">
+        <label for="monto">Monto (<%= config.moneda %>)</label>
+        <input id="monto" name="monto" type="number" step="0.01" min="<%= config.monto_minimo %>" max="<%= config.monto_maximo %>" required value="<%= datos.monto || '' %>">
+        <span class="ayuda">Entre <%= config.monto_minimo %> y <%= config.monto_maximo %></span>
+      </div>
+      <div class="campo">
+        <label for="plazo_meses">Plazo (meses)</label>
+        <input id="plazo_meses" name="plazo_meses" type="number" min="1" max="<%= config.plazo_maximo_meses %>" required value="<%= datos.plazo_meses || '' %>">
+      </div>
+      <div class="campo">
+        <label for="frecuencia">Frecuencia de pago</label>
+        <select id="frecuencia" name="frecuencia" required>
+          <% Object.entries(FRECUENCIAS).forEach(([k, v]) => { %><option value="<%= k %>" <%= datos.frecuencia === k ? 'selected' : '' %>><%= v %></option><% }) %>
+        </select>
+      </div>
+    </div>
+    <div class="campo">
+      <label for="proposito">¿Para qué lo usarás? <span class="ayuda">(opcional)</span></label>
+      <input id="proposito" name="proposito" maxlength="200" value="<%= datos.proposito || '' %>" placeholder="Ej.: capital de trabajo, emergencia médica, estudios…">
+    </div>
+  </div>
+
+  <div class="tarjeta">
+    <h2>Tu situación financiera</h2>
+    <div class="fila">
+      <div class="campo"><label for="ingreso_mensual">Ingreso mensual</label><input id="ingreso_mensual" name="ingreso_mensual" type="number" step="0.01" min="0" required value="<%= datos.ingreso_mensual || '' %>"></div>
+      <div class="campo"><label for="gastos_mensuales">Gastos mensuales</label><input id="gastos_mensuales" name="gastos_mensuales" type="number" step="0.01" min="0" value="<%= datos.gastos_mensuales || '' %>"><span class="ayuda">Alquiler, servicios, alimentación…</span></div>
+      <div class="campo"><label for="deudas_mensuales">Cuotas de otras deudas</label><input id="deudas_mensuales" name="deudas_mensuales" type="number" step="0.01" min="0" value="<%= datos.deudas_mensuales || '' %>"><span class="ayuda">Total mensual que pagas a otras entidades</span></div>
+    </div>
+    <div class="fila">
+      <div class="campo">
+        <label for="tipo_empleo">Tipo de empleo</label>
+        <select id="tipo_empleo" name="tipo_empleo" required>
+          <option value="">Selecciona…</option>
+          <% Object.entries(TIPOS_EMPLEO).forEach(([k, v]) => { %><option value="<%= k %>" <%= datos.tipo_empleo === k ? 'selected' : '' %>><%= v.etiqueta %></option><% }) %>
+        </select>
+      </div>
+      <div class="campo"><label for="antiguedad_meses">Antigüedad en tu actividad (meses)</label><input id="antiguedad_meses" name="antiguedad_meses" type="number" min="0" max="600" value="<%= datos.antiguedad_meses || '' %>"></div>
+    </div>
+    <label class="check"><input type="checkbox" name="acepto" value="1" <%= datos.acepto ? 'checked' : '' %>> Declaro que la información es verdadera y autorizo su evaluación crediticia.</label>
+  </div>
+  <button class="btn btn-grande" type="submit">Enviar solicitud</button>
+</form>
+</div>
+<%- include('../partials/pie') %>

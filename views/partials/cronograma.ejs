@@ -1,0 +1,23 @@
+<div class="tabla-wrap">
+<table>
+  <thead><tr>
+    <th>#</th><th>Vence</th><th class="num">Capital</th><th class="num">Interés</th><th class="num">Cuota</th>
+    <th class="num">Mora</th><th class="num">Pagado</th><th class="num">Pendiente</th><th>Estado</th>
+  </tr></thead>
+  <tbody>
+    <% cuotas.forEach(c => { const pend = c.monto_cents - c.pagado_cents + c.mora_cents - c.mora_pagada_cents; const venc = c.estado !== 'pagada' && c.fecha_vencimiento < hoyStr; %>
+    <tr class="<%= venc ? 'vencida' : '' %>">
+      <td><%= c.numero %></td>
+      <td><%= fecha(c.fecha_vencimiento) %></td>
+      <td class="num"><%= dinero(c.capital_cents) %></td>
+      <td class="num"><%= dinero(c.interes_cents) %></td>
+      <td class="num"><%= dinero(c.monto_cents) %></td>
+      <td class="num"><%= c.mora_cents ? dinero(c.mora_cents) : '—' %></td>
+      <td class="num"><%= dinero(c.pagado_cents + c.mora_pagada_cents) %></td>
+      <td class="num"><strong><%= dinero(pend) %></strong></td>
+      <td><span class="etq etq-<%= venc ? 'en_mora' : c.estado %>"><%= venc ? 'Vencida' : c.estado === 'pagada' ? 'Pagada' : c.estado === 'parcial' ? 'Parcial' : 'Pendiente' %></span></td>
+    </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>

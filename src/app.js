@@ -1,0 +1,94 @@
+'use strict';
+const path = require('node:path');
+const crypto = require('node:crypto');
+const express = require('express');
+const session = require('express-session');
+const { leerConfig } = require('./db');
+const { ETIQUETAS_FRECUENCIA } = require('./lib/amortizacion');
+const { TIPOS_EMPLEO } = require('./lib/scoring');
+const fechas = require('./lib/fechas');
+
+function crearApp({ db, secreto = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex') }) {
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.set('db', db);
+  app.disable('x-powered-by');
+  if (process.env.TRUST_PROXY) app.set('trust proxy', 1);
+
+  app.use((req, res, next) => {
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('X-Frame-Options', 'DENY');
+    res.set('Referrer-Policy', 'same-origin');
+    next();
+  });
+  app.use(express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h' }));
+  app.use(express.urlencoded({ extended: false, limit: '50kb' }));
+  app.use(
+    session({
+      name: 'fastcash.sid',
+      secret: secreto,
+      resave: false,
+      saveUninitialized: false,
+      cookie: {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.COOKIE_SECURE === '1',
+        maxAge: 1000 * 60 * 60 * 8,
+      },
+    })
+  );
+
+  app.use((req, res, next) => {
+    if (!req.session.csrf) req.session.csrf = crypto.randomBytes(24).toString('hex');
+    next();
+  });
+
+  // Variables y helpers disponibles en todas las vistas.
+  app.use((req, res, next) => {
+    const config = leerConfig(db);
+    const fmt = new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    res.locals.config = config;
+    res.locals.usuario = req.session.usuario || null;
+    res.locals.csrf = req.session.csrf;
+    res.locals.ruta = req.path;
+    res.locals.hoyStr = fechas.hoy();
+    res.locals.flash = req.session.flash || null;
+    delete req.session.flash;
+    res.locals.dinero = (cents) => `${config.moneda} ${fmt.format((cents || 0) / 100)}`;
+    res.locals.num = (cents) => ((cents || 0) / 100).toFixed(2);
+    res.locals.fecha = (f) => {
+      if (!f) return '—';
+      const [a, m, d] = String(f).slice(0, 10).split('-');
+      return `${d}/${m}/${a}`;
+    };
+    res.locals.FRECUENCIAS = ETIQUETAS_FRECUENCIA;
+    res.locals.TIPOS_EMPLEO = TIPOS_EMPLEO;
+    next();
+  });
+
+  // Protección CSRF: token por sesión en todos los formularios POST.
+  app.use((req, res, next) => {
+    if (req.method === 'POST') {
+      const enviado = String(req.body?._csrf || '');
+      const esperado = req.session.csrf;
+      const ok = enviado.length === esperado.length && crypto.timingSafeEqual(Buffer.from(enviado), Buffer.from(esperado));
+      if (!ok) return res.status(403).render('error', { titulo: 'Sesión expirada', mensaje: 'El formulario expiró. Vuelve a intentarlo.' });
+    }
+    next();
+  });
+
+  app.use('/', require('./routes/publico'));
+  app.use('/mi-cuenta', require('./routes/cliente'));
+  app.use('/admin', require('./routes/admin'));
+
+  app.use((req, res) => res.status(404).render('error', { titulo: 'Página no encontrada', mensaje: 'La página que buscas no existe.' }));
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, req, res, next) => {
+    console.error(err);
+    res.status(500).render('error', { titulo: 'Error', mensaje: 'Ocurrió un error inesperado.' });
+  });
+  return app;
+}
+
+module.exports = { crearApp };

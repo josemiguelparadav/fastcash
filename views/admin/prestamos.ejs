@@ -1,0 +1,24 @@
+<%- include('../partials/cabecera') %>
+<h1>Préstamos</h1>
+<nav class="pestanas">
+  <a href="/admin/prestamos" class="<%= !filtro ? 'activo' : '' %>">Todos</a>
+  <% [['activo','Al día'],['en_mora','En mora'],['pagado','Pagados']].forEach(([k, v]) => { %>
+    <a href="/admin/prestamos?estado=<%= k %>" class="<%= filtro === k ? 'activo' : '' %>"><%= v %></a>
+  <% }) %>
+</nav>
+<div class="tarjeta">
+  <% if (!prestamos.length) { %><p class="vacio">No hay préstamos.</p><% } else { %>
+  <div class="tabla-wrap"><table>
+    <thead><tr><th>#</th><th>Cliente</th><th>CI</th><th>Desembolso</th><th class="num">Monto</th><th class="num">Tasa</th><th class="num">Cuota</th><th>Próx. venc.</th><th class="num">Saldo</th><th>Estado</th></tr></thead>
+    <tbody><% prestamos.forEach(p => { %>
+      <tr class="<%= p.estado === 'en_mora' ? 'vencida' : '' %>">
+        <td><a href="/admin/prestamos/<%= p.id %>">#<%= p.id %></a></td><td><%= p.nombre %></td><td><%= p.documento || '—' %></td>
+        <td><%= fecha(p.fecha_desembolso) %></td><td class="num"><%= dinero(p.monto_cents) %></td><td class="num"><%= p.tasa_anual %>%</td>
+        <td class="num"><%= dinero(p.cuota_cents) %></td><td><%= fecha(p.proximo_vencimiento) %></td><td class="num"><%= dinero(p.saldo_cents) %></td>
+        <td><span class="etq etq-<%= p.estado %>"><%= { activo: 'Al día', en_mora: 'En mora', pagado: 'Pagado' }[p.estado] %></span></td>
+      </tr>
+    <% }) %></tbody>
+  </table></div>
+  <% } %>
+</div>
+<%- include('../partials/pie') %>
