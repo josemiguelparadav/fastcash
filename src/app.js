@@ -49,6 +49,22 @@ function crearApp({ db, secreto = process.env.SESSION_SECRET || crypto.randomByt
     next();
   });
 
+  // El rol se lee de la base en cada visita: si un master convierte a alguien en master (o le quita el acceso),
+  // el cambio vale al instante, sin tener que salir y volver a entrar.
+  app.use((req, res, next) => {
+    const u = req.session.usuario;
+    if (!u) return next();
+    const fila = db.prepare('SELECT rol, nombre, password_hash FROM usuarios WHERE id = ?').get(u.id);
+    if (!fila || fila.password_hash === '!') { delete req.session.usuario; return next(); }
+    if (fila.rol !== u.rol) {
+      u.rol = fila.rol;
+      if (fila.rol === 'cliente') u.clienteId = db.prepare('SELECT id FROM clientes WHERE usuario_id = ?').get(u.id)?.id || null;
+    }
+    // Un master que abre el portal de cliente (p. ej. se registró ahí antes de ser master) va al panel.
+    if (u.rol === 'admin' && req.path.startsWith('/mi-cuenta')) return res.redirect('/admin');
+    next();
+  });
+
   // Variables y helpers disponibles en todas las vistas.
   app.use((req, res, next) => {
     const config = leerConfig(db);

@@ -62,6 +62,19 @@ function validarMaster(db, { nombre, email, password, password2 }) {
   return errores;
 }
 
+/** Convierte en master a usuarios ya registrados (p. ej. alguien que se registró desde el portal). */
+function hacerMaster(db, email) {
+  const r = db.prepare("UPDATE usuarios SET rol = 'admin' WHERE email = ? AND rol != 'admin' AND password_hash != '!'").run(String(email || '').trim().toLowerCase());
+  return r.changes > 0;
+}
+
+/** Variable MASTERS="a@x.com,b@y.com": esos correos son master al arrancar (si ya tienen cuenta). */
+function promoverMastersDeEntorno(db, env = process.env) {
+  for (const email of String(env.MASTERS || '').split(',').map((e) => e.trim()).filter(Boolean)) {
+    if (hacerMaster(db, email)) console.log(`Usuario master: ${email}`);
+  }
+}
+
 function validarClave(password, password2) {
   const errores = [];
   if (!password || password.length < 8) errores.push('La contraseña debe tener al menos 8 caracteres.');
@@ -84,4 +97,4 @@ function validarRegistro({ nombre, email, password, password2, documento, telefo
   return errores;
 }
 
-module.exports = { crearUsuario, registrarCliente, autenticar, asegurarAdmin, hayMaster, validarMaster, validarClave, cambiarClave, validarRegistro };
+module.exports = { hacerMaster, promoverMastersDeEntorno, crearUsuario, registrarCliente, autenticar, asegurarAdmin, hayMaster, validarMaster, validarClave, cambiarClave, validarRegistro };

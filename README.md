@@ -74,6 +74,7 @@ Portal de cliente de demostración: `cliente@demo.com` / `cliente123`.
 | `DB_PATH` | Archivo SQLite | `data/fastcash.db` |
 | `DOCS_PATH` | Carpeta de documentos del expediente | `data/documentos` |
 | `SESSION_SECRET` | Secreto de sesión (**obligatorio en producción**) | aleatorio |
+| `MASTERS` | Correos separados por coma que pasan a master al arrancar (si ya se registraron) | — |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Master inicial (opcional) | si no se define, se crea en `/configurar` |
 | `COOKIE_SECURE=1` | Cookies solo por HTTPS | — |
 | `TRUST_PROXY=1` | Si corre detrás de un proxy o balanceador | — |
