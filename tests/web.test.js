@@ -268,3 +268,30 @@ test('la sesión del master sobrevive a un reinicio de la app', async (t) => {
   });
   assert.equal(f.headers.get('location'), '/admin/usuarios');
 });
+
+test('un master convierte en master a una cuenta registrada desde el portal', async (t) => {
+  const db = abrir(':memory:');
+  crearUsuario(db, { nombre: 'Admin', email: 'admin@test.com', password: 'admin12345', rol: 'admin' });
+  const server = crearApp({ db, secreto: 'test' }).listen(0);
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const nuevo = cliente(base);
+  await nuevo.post('/registro', { nombre: 'Persona Equipo', email: 'equipo@test.com', documento: '7778889', telefono: '70012345', password: 'claveEquipo1', password2: 'claveEquipo1' });
+  assert.equal((await nuevo.get('/admin')).status, 403);
+
+  const adm = cliente(base);
+  await adm.post('/login', { email: 'admin@test.com', password: 'admin12345' });
+  const lista = await adm.get('/admin/usuarios');
+  assert.match(lista.html, /equipo@test\.com/);
+  const id = db.prepare("SELECT id FROM usuarios WHERE email = 'equipo@test.com'").get().id;
+  await adm.post(`/admin/usuarios/${id}/hacer-master`, {}, '/admin/usuarios');
+  // Sin salir: ya entra al panel
+  assert.equal((await nuevo.get('/admin')).status, 200);
+  assert.equal((await nuevo.get('/mi-cuenta')).location, '/admin');
+
+  // También por variable de entorno
+  const { promoverMastersDeEntorno } = require('../src/lib/usuarios');
+  crearUsuario(db, { nombre: 'Otra', email: 'otra@test.com', password: 'claveOtra12' });
+  promoverMastersDeEntorno(db, { MASTERS: ' Otra@Test.com ' });
+  assert.equal(db.prepare("SELECT rol FROM usuarios WHERE email = 'otra@test.com'").get().rol, 'admin');
+});

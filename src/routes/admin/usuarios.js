@@ -3,7 +3,7 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const { flash, entero } = require('../../middleware/auth');
-const { crearUsuario, validarMaster, validarClave, cambiarClave } = require('../../lib/usuarios');
+const { crearUsuario, validarMaster, validarClave, cambiarClave, hacerMaster } = require('../../lib/usuarios');
 
 const router = express.Router();
 
@@ -12,7 +12,9 @@ function listar(db) {
 }
 
 function pagina(req, res, { errores = [], datos = {}, erroresClave = [] } = {}, status = 200) {
-  res.status(status).render('admin/usuarios', { titulo: 'Usuarios', masters: listar(req.app.get('db')), errores, datos, erroresClave });
+  const db = req.app.get('db');
+  const portal = db.prepare("SELECT id, nombre, email, creado_en FROM usuarios WHERE rol = 'cliente' AND password_hash != '!' ORDER BY id DESC").all();
+  res.status(status).render('admin/usuarios', { titulo: 'Usuarios', masters: listar(db), portal, errores, datos, erroresClave });
 }
 
 router.get('/', (req, res) => pagina(req, res));
@@ -24,6 +26,13 @@ router.post('/', (req, res) => {
   if (errores.length) return pagina(req, res, { errores, datos }, 400);
   crearUsuario(db, { ...datos, password: req.body.password, rol: 'admin' });
   flash(req, 'ok', `Usuario master creado: ${datos.email}. Ya puede ingresar con su contraseña.`);
+  res.redirect('/admin/usuarios');
+});
+
+router.post('/:id/hacer-master', (req, res) => {
+  const db = req.app.get('db');
+  const u = db.prepare("SELECT email FROM usuarios WHERE id = ? AND rol = 'cliente'").get(entero(req.params.id));
+  if (u && hacerMaster(db, u.email)) flash(req, 'ok', `${u.email} ahora es usuario master.`);
   res.redirect('/admin/usuarios');
 });
 

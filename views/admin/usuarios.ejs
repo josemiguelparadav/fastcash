@@ -25,6 +25,29 @@
   </table>
 </div>
 
+<% if (portal.length) { %>
+<h2>Cuentas registradas desde el portal</h2>
+<p class="texto-2">Personas que se registraron solas. Si es alguien de tu equipo, conviértela en master: entra con el mismo correo y contraseña.</p>
+<div class="tarjeta tabla-wrap">
+  <table>
+    <thead><tr><th>Nombre</th><th>Correo</th><th>Desde</th><th></th></tr></thead>
+    <tbody>
+    <% portal.forEach(m => { %>
+      <tr>
+        <td><%= m.nombre %></td><td><%= m.email %></td><td><%= fecha(m.creado_en) %></td>
+        <td style="text-align:right">
+          <form method="post" action="/admin/usuarios/<%= m.id %>/hacer-master">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <button class="btn btn-sm" type="submit">Hacer master</button>
+          </form>
+        </td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+</div>
+<% } %>
+
 <h2>Crear usuario master</h2>
 <% errores.forEach(e => { %><div class="aviso aviso-error" role="alert"><%= e %></div><% }) %>
 <form method="post" action="/admin/usuarios" class="formulario tarjeta">
