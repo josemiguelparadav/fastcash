@@ -1,0 +1,63 @@
+<%- include('partials/cabecera') %>
+<section class="hero">
+  <div>
+    <h1>Tu préstamo en minutos, sin vueltas.</h1>
+    <p class="lead">Solicita en línea, recibe una evaluación inmediata y conoce tu plan de pagos antes de firmar. Desde <%= dinero(config.monto_minimo * 100) %> hasta <%= dinero(config.monto_maximo * 100) %>.</p>
+    <div class="acciones">
+      <a class="btn btn-grande" href="<%= usuario ? (usuario.rol === 'admin' ? '/admin' : '/mi-cuenta/solicitar') : '/registro' %>">Solicitar ahora</a>
+      <% if (!usuario) { %><a class="btn btn-sec btn-grande" href="/login">Ya tengo cuenta</a><% } %>
+    </div>
+  </div>
+  <div class="tarjeta formulario" id="simulador">
+    <h2>Simula tu préstamo</h2>
+    <div class="campo">
+      <label for="sim-monto">Monto (<%= config.moneda %>)</label>
+      <input id="sim-monto" type="number" min="<%= config.monto_minimo %>" max="<%= config.monto_maximo %>" step="100" value="<%= Math.min(5000, config.monto_maximo) %>">
+    </div>
+    <div class="fila">
+      <div class="campo">
+        <label for="sim-plazo">Plazo (meses)</label>
+        <input id="sim-plazo" type="number" min="1" max="<%= config.plazo_maximo_meses %>" value="<%= Math.min(6, config.plazo_maximo_meses) %>">
+      </div>
+      <div class="campo">
+        <label for="sim-frec">Frecuencia</label>
+        <select id="sim-frec">
+          <% Object.entries(FRECUENCIAS).forEach(([k, v]) => { %><option value="<%= k %>" <%= k === 'mensual' ? 'selected' : '' %>><%= v %></option><% }) %>
+        </select>
+      </div>
+    </div>
+    <div class="resultado-sim" aria-live="polite">
+      <div class="texto-2 pequeno">Cuota estimada</div>
+      <div class="grande" id="sim-cuota">—</div>
+      <div class="pequeno texto-2" id="sim-detalle"></div>
+    </div>
+    <p class="pequeno texto-2">Referencial con tasa desde <%= config.tasa_base_anual %>% anual. La tasa final depende de tu evaluación.</p>
+  </div>
+</section>
+
+<section class="beneficios">
+  <div class="tarjeta beneficio"><h3>⚡ Evaluación inmediata</h3><p>Nuestro motor analiza tu capacidad de pago al instante y te da una respuesta preliminar.</p></div>
+  <div class="tarjeta beneficio"><h3>📅 Plan de pagos claro</h3><p>Cuotas fijas semanales, quincenales o mensuales. Ves capital, interés y fechas de cada pago.</p></div>
+  <div class="tarjeta beneficio"><h3>🔒 Sin letra chica</h3><p>Sin comisiones ocultas. Puedes adelantar pagos cuando quieras desde tu cuenta.</p></div>
+</section>
+
+<script>
+(function () {
+  var PPA = { semanal: 52, quincenal: 24, mensual: 12 };
+  var tasa = <%= Number(config.tasa_base_anual) %>;
+  var moneda = <%- JSON.stringify(config.moneda).replace(/</g, '\\u003c') %>;
+  var fmt = new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  var $ = function (id) { return document.getElementById(id); };
+  function calc() {
+    var P = Number($('sim-monto').value), meses = Number($('sim-plazo').value), f = $('sim-frec').value;
+    if (!(P > 0 && meses > 0)) { $('sim-cuota').textContent = '—'; $('sim-detalle').textContent = ''; return; }
+    var n = Math.max(1, Math.round(meses * PPA[f] / 12)), r = tasa / 100 / PPA[f];
+    var cuota = r === 0 ? P / n : P * r / (1 - Math.pow(1 + r, -n));
+    $('sim-cuota').textContent = moneda + ' ' + fmt.format(cuota);
+    $('sim-detalle').textContent = n + ' cuotas · Total a pagar ' + moneda + ' ' + fmt.format(cuota * n);
+  }
+  ['sim-monto', 'sim-plazo', 'sim-frec'].forEach(function (id) { $(id).addEventListener('input', calc); });
+  calc();
+})();
+</script>
+<%- include('partials/pie') %>

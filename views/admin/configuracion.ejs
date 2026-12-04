@@ -1,0 +1,33 @@
+<%- include('../partials/cabecera') %>
+<div style="max-width:720px">
+<h1>Configuración</h1>
+<%- include('../partials/errores') %>
+<form method="post" action="/admin/configuracion" class="formulario">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <div class="tarjeta">
+    <h2>General</h2>
+    <div class="fila">
+      <div class="campo"><label for="nombre_empresa">Nombre de la empresa</label><input id="nombre_empresa" name="nombre_empresa" maxlength="60" required value="<%= config.nombre_empresa %>"></div>
+      <div class="campo"><label for="moneda">Símbolo de moneda</label><input id="moneda" name="moneda" maxlength="5" required value="<%= config.moneda %>"></div>
+    </div>
+  </div>
+  <div class="tarjeta">
+    <h2>Tasas</h2>
+    <div class="fila">
+      <div class="campo"><label for="tasa_base_anual">Tasa base anual (%)</label><input id="tasa_base_anual" name="tasa_base_anual" type="number" step="0.01" min="0" value="<%= config.tasa_base_anual %>"><span class="ayuda">Para riesgo bajo</span></div>
+      <div class="campo"><label for="recargo_riesgo_medio">Recargo riesgo medio (pp)</label><input id="recargo_riesgo_medio" name="recargo_riesgo_medio" type="number" step="0.01" min="0" value="<%= config.recargo_riesgo_medio %>"><span class="ayuda">Riesgo alto = doble recargo</span></div>
+      <div class="campo"><label for="tasa_mora_diaria">Interés moratorio diario (%)</label><input id="tasa_mora_diaria" name="tasa_mora_diaria" type="number" step="0.001" min="0" value="<%= config.tasa_mora_diaria %>"></div>
+    </div>
+  </div>
+  <div class="tarjeta">
+    <h2>Límites</h2>
+    <div class="fila">
+      <div class="campo"><label for="monto_minimo">Monto mínimo</label><input id="monto_minimo" name="monto_minimo" type="number" step="1" min="0" value="<%= config.monto_minimo %>"></div>
+      <div class="campo"><label for="monto_maximo">Monto máximo</label><input id="monto_maximo" name="monto_maximo" type="number" step="1" min="0" value="<%= config.monto_maximo %>"></div>
+      <div class="campo"><label for="plazo_maximo_meses">Plazo máximo (meses)</label><input id="plazo_maximo_meses" name="plazo_maximo_meses" type="number" step="1" min="1" value="<%= config.plazo_maximo_meses %>"></div>
+    </div>
+  </div>
+  <button class="btn" type="submit">Guardar cambios</button>
+</form>
+</div>
+<%- include('../partials/pie') %>

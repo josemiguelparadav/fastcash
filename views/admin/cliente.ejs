@@ -1,0 +1,41 @@
+<%- include('../partials/cabecera') %>
+<h1><%= c.nombre %></h1>
+<div class="rejilla rejilla-2">
+  <div class="tarjeta">
+    <h2>Datos</h2>
+    <dl class="datos">
+      <dt>CI</dt><dd><%= c.documento || '—' %></dd>
+      <dt>Teléfono</dt><dd><%= c.telefono || '—' %></dd>
+      <dt>Correo</dt><dd><%= c.email %></dd>
+      <dt>Registro</dt><dd><%= fecha(c.creado_en) %></dd>
+    </dl>
+  </div>
+  <div class="tarjeta">
+    <h2>Historial</h2>
+    <dl class="datos">
+      <dt>Préstamos pagados</dt><dd><%= historial.prestamosPagados %></dd>
+      <dt>Préstamos activos</dt><dd><%= historial.prestamosActivos %></dd>
+      <dt>Cuotas con atraso</dt><dd><%= historial.cuotasConAtraso %></dd>
+      <dt>En mora</dt><dd><%= historial.tieneMoraActiva ? 'Sí' : 'No' %></dd>
+    </dl>
+  </div>
+</div>
+<div class="tarjeta">
+  <h2>Préstamos</h2>
+  <% if (!prestamos.length) { %><p class="vacio">Sin préstamos.</p><% } else { %>
+  <div class="tabla-wrap"><table>
+    <thead><tr><th>#</th><th>Desembolso</th><th class="num">Monto</th><th class="num">Saldo</th><th>Estado</th></tr></thead>
+    <tbody><% prestamos.forEach(p => { %><tr><td><a href="/admin/prestamos/<%= p.id %>">#<%= p.id %></a></td><td><%= fecha(p.fecha_desembolso) %></td><td class="num"><%= dinero(p.monto_cents) %></td><td class="num"><%= dinero(p.saldo_cents) %></td><td><span class="etq etq-<%= p.estado %>"><%= { activo: 'Al día', en_mora: 'En mora', pagado: 'Pagado' }[p.estado] %></span></td></tr><% }) %></tbody>
+  </table></div>
+  <% } %>
+</div>
+<div class="tarjeta">
+  <h2>Solicitudes</h2>
+  <% if (!solicitudes.length) { %><p class="vacio">Sin solicitudes.</p><% } else { %>
+  <div class="tabla-wrap"><table>
+    <thead><tr><th>#</th><th>Fecha</th><th class="num">Monto</th><th class="num">Score</th><th>Estado</th></tr></thead>
+    <tbody><% solicitudes.forEach(s => { %><tr><td><a href="/admin/solicitudes/<%= s.id %>">#<%= s.id %></a></td><td><%= fecha(s.creado_en) %></td><td class="num"><%= dinero(s.monto_cents) %></td><td class="num"><%= s.score %></td><td><span class="etq etq-<%= s.estado %>"><%= s.estado %></span></td></tr><% }) %></tbody>
+  </table></div>
+  <% } %>
+</div>
+<%- include('../partials/pie') %>

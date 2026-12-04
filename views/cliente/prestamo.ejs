@@ -1,0 +1,29 @@
+<%- include('../partials/cabecera') %>
+<div class="cabecera-pagina">
+  <h1>Préstamo #<%= p.id %></h1>
+  <span class="etq etq-<%= p.estado %>"><%= { activo: 'Al día', en_mora: 'En mora', pagado: 'Pagado' }[p.estado] %></span>
+</div>
+<% if (p.estado === 'en_mora') { %>
+  <div class="aviso aviso-error">Tienes cuotas vencidas. Ponte al día para evitar más recargos por mora.</div>
+<% } %>
+<div class="rejilla rejilla-kpi">
+  <div class="kpi"><div class="etiqueta">Monto</div><div class="valor"><%= dinero(p.monto_cents) %></div></div>
+  <div class="kpi"><div class="etiqueta">Cuota <%= FRECUENCIAS[p.frecuencia].toLowerCase() %></div><div class="valor"><%= dinero(p.cuota_cents) %></div></div>
+  <div class="kpi"><div class="etiqueta">Tasa anual</div><div class="valor"><%= p.tasa_anual %>%</div></div>
+  <div class="kpi <%= saldo.moraCents > 0 ? 'alerta' : '' %>"><div class="etiqueta">Saldo total<%= saldo.moraCents > 0 ? ' (incl. mora)' : '' %></div><div class="valor"><%= dinero(saldo.totalCents) %></div></div>
+</div>
+<div class="tarjeta">
+  <h2>Plan de pagos</h2>
+  <%- include('../partials/cronograma', { cuotas }) %>
+</div>
+<div class="tarjeta">
+  <h2>Pagos realizados</h2>
+  <% if (!pagos.length) { %><p class="vacio">Aún no registraste pagos.</p><% } else { %>
+  <div class="tabla-wrap"><table>
+    <thead><tr><th>Fecha</th><th>Método</th><th>Referencia</th><th class="num">Monto</th></tr></thead>
+    <tbody><% pagos.forEach(g => { %><tr><td><%= fecha(g.fecha) %></td><td><%= g.metodo %></td><td><%= g.referencia || '—' %></td><td class="num"><%= dinero(g.monto_cents) %></td></tr><% }) %></tbody>
+  </table></div>
+  <% } %>
+</div>
+<a href="/mi-cuenta">← Volver a mi cuenta</a>
+<%- include('../partials/pie') %>

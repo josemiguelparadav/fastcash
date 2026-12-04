@@ -1,0 +1,30 @@
+<%- include('../partials/cabecera') %>
+<div style="max-width:720px;margin:0 auto">
+<div class="cabecera-pagina">
+  <h1>Solicitud #<%= s.id %></h1>
+  <span class="etq etq-<%= s.estado %>"><%= { pendiente: 'En revisión', aprobada: 'Aprobada', rechazada: 'Rechazada' }[s.estado] %></span>
+</div>
+<div class="tarjeta">
+  <% if (s.estado === 'pendiente') { %>
+    <% if (s.recomendacion === 'aprobar') { %>
+      <div class="aviso aviso-ok">¡Buenas noticias! Tu perfil califica de forma preliminar. Un asesor confirmará tu préstamo en breve.</div>
+    <% } else if (s.recomendacion === 'revisar') { %>
+      <div class="aviso aviso-alerta">Tu solicitud requiere una revisión adicional. Te contactaremos pronto.</div>
+    <% } else { %>
+      <div class="aviso aviso-alerta">Con la información enviada, tu solicitud podría no calificar. Un asesor la revisará igualmente y te contactará.</div>
+    <% } %>
+  <% } else if (s.estado === 'aprobada') { %>
+    <div class="aviso aviso-ok">Tu préstamo fue aprobado y desembolsado. <% if (prestamo) { %><a href="/mi-cuenta/prestamos/<%= prestamo.id %>">Ver mi plan de pagos →</a><% } %></div>
+  <% } else { %>
+    <div class="aviso aviso-error">Tu solicitud no fue aprobada.<% if (s.motivo) { %> Motivo: <%= s.motivo %><% } %></div>
+  <% } %>
+  <dl class="datos">
+    <dt>Monto solicitado</dt><dd><%= dinero(s.monto_cents) %></dd>
+    <dt>Plazo</dt><dd><%= s.plazo %> cuotas (<%= FRECUENCIAS[s.frecuencia].toLowerCase() %>)</dd>
+    <dt>Propósito</dt><dd><%= s.proposito || '—' %></dd>
+    <dt>Fecha</dt><dd><%= fecha(s.creado_en) %></dd>
+  </dl>
+</div>
+<a href="/mi-cuenta">← Volver a mi cuenta</a>
+</div>
+<%- include('../partials/pie') %>

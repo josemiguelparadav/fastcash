@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= titulo %> · <%= config.nombre_empresa %></title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+<header class="cabecera">
+  <div class="contenedor">
+    <a class="logo" href="/"><%= config.nombre_empresa.slice(0, 4) %><span><%= config.nombre_empresa.slice(4) %></span></a>
+    <nav class="nav">
+      <% const act = (p, exacto) => (exacto ? ruta === p : ruta.startsWith(p)) ? 'activo' : ''; %>
+      <% if (!usuario) { %>
+        <a href="/" class="<%= act('/', true) %>">Inicio</a>
+        <a href="/login" class="<%= act('/login') %>">Ingresar</a>
+        <a href="/registro" class="btn" style="color:#fff">Crear cuenta</a>
+      <% } else if (usuario.rol === 'admin') { %>
+        <a href="/admin" class="<%= act('/admin', true) %>">Panel</a>
+        <a href="/admin/solicitudes" class="<%= act('/admin/solicitudes') %>">Solicitudes</a>
+        <a href="/admin/prestamos" class="<%= act('/admin/prestamos') %>">Préstamos</a>
+        <a href="/admin/clientes" class="<%= act('/admin/clientes') %>">Clientes</a>
+        <a href="/admin/configuracion" class="<%= act('/admin/configuracion') %>">Configuración</a>
+      <% } else { %>
+        <a href="/mi-cuenta" class="<%= ruta !== '/mi-cuenta/solicitar' ? act('/mi-cuenta') : '' %>">Mi cuenta</a>
+        <a href="/mi-cuenta/solicitar" class="<%= act('/mi-cuenta/solicitar') %>">Solicitar préstamo</a>
+      <% } %>
+      <% if (usuario) { %>
+        <form method="post" action="/logout">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <button type="submit" title="<%= usuario.email %>">Salir (<%= usuario.nombre.split(' ')[0] %>)</button>
+        </form>
+      <% } %>
+    </nav>
+  </div>
+</header>
+<main>
+<div class="contenedor">
+<% if (flash) { %>
+  <div class="aviso aviso-<%= flash.tipo === 'ok' ? 'ok' : 'error' %>" role="status"><%= flash.mensaje %></div>
+<% } %>
