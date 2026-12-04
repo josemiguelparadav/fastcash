@@ -349,3 +349,17 @@ test('editar crédito, cliente nuevo desde el crédito, transferir, eliminar cr�
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM prestamos').get().n, 0);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM pagos').get().n, 0);
 });
+
+test('respaldo y aviso de datos no persistentes', async (t) => {
+  const db = abrir(':memory:');
+  crearUsuario(db, { nombre: 'Admin', email: 'admin@test.com', password: 'admin12345', rol: 'admin' });
+  const server = crearApp({ db, secreto: 'test', avisoAlmacen: 'Render BORRA' }).listen(0);
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const adm = cliente(base);
+  await adm.post('/login', { email: 'admin@test.com', password: 'admin12345' });
+  assert.match((await adm.get('/admin')).html, /no se están guardando/);
+  const r = await fetch(base + '/admin/configuracion/respaldo', { headers: { cookie: adm.cookie() } });
+  assert.equal(r.status, 200);
+  assert.equal(Buffer.from(await r.arrayBuffer()).subarray(0, 15).toString(), 'SQLite format 3');
+});
