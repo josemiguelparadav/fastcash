@@ -5,7 +5,8 @@
 <% carteras.forEach(c => { %>
 <div class="tarjeta">
   <div class="cabecera-pagina" style="margin-bottom:8px"><h2 style="margin:0"><%= c.nombre %><%= c.inversionista ? ' · ' + c.inversionista : '' %> <% if (!c.activa) { %><span class="etq etq-rechazada">Inactiva</span><% } %></h2>
-    <a class="btn btn-sm btn-sec" href="/admin/prestamos?cartera=<%= c.id %>">Ver créditos</a></div>
+    <div class="acciones"><a class="btn btn-sm" href="/admin/creditos/nuevo?cartera=<%= c.id %>">+ Cliente / crédito en esta cartera</a>
+    <a class="btn btn-sm btn-sec" href="/admin/prestamos?cartera=<%= c.id %>">Ver créditos</a></div></div>
   <div class="rejilla rejilla-kpi">
     <div class="kpi"><div class="etiqueta">Colocado</div><div class="valor"><%= dinero(c.colocado) %></div><div class="sub"><%= c.prestamos %> créditos</div></div>
     <div class="kpi"><div class="etiqueta">Capital por recuperar</div><div class="valor"><%= dinero(c.capital_pendiente) %></div></div>
@@ -32,6 +33,7 @@
       <div class="campo"><label>Notas</label><input name="notas" maxlength="500" value="<%= c.notas || '' %>"></div>
       <button class="btn btn-sm" type="submit">Guardar</button>
     </form>
+    <p style="margin-top:12px"><a class="btn btn-sm btn-peligro" href="/admin/carteras/<%= c.id %>/eliminar">Eliminar cartera…</a></p>
   </details>
 </div>
 <% }) %>

@@ -8,6 +8,7 @@
 // Los PDFs del expediente se buscan junto al archivo (o en CARTERA_DOCS); si no están, se avisa.
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { importarCartera } = require('./importar');
 
 function leerOrigen(env = process.env) {
@@ -35,6 +36,11 @@ function cargarCarteraInicial(db, { env = process.env, log = console.log } = {})
     return null;
   }
   if (!o) return null;
+  // Solo se aplica cuando el archivo cambió desde la última vez: así, si borras o editas un crédito
+  // en la app, no vuelve a aparecer en el próximo reinicio.
+  const huella = crypto.createHash('sha256').update(JSON.stringify(o.datos)).digest('hex');
+  const anterior = db.prepare("SELECT valor FROM configuracion WHERE clave = 'cartera_huella'").get()?.valor;
+  if (!vacia && anterior === huella) return null;
   const adminId = db.prepare("SELECT id FROM usuarios WHERE rol = 'admin' ORDER BY id LIMIT 1").get()?.id ?? null;
   if (!vacia) delete o.datos.configuracion;
   const r = importarCartera(db, o.datos, {
@@ -46,7 +52,8 @@ function cargarCarteraInicial(db, { env = process.env, log = console.log } = {})
     },
     avisar: (m) => log('  ! ' + m),
   });
-  log(`Cartera desde ${o.origen}: ${r.clientes} clientes nuevos, ${r.prestamos} créditos nuevos, ${r.pagos} pagos, ${r.documentos} documentos.`);
+  db.prepare("INSERT INTO configuracion (clave, valor) VALUES ('cartera_huella', ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor").run(huella);
+  log(`Cartera desde ${o.origen}: ${r.clientes} clientes nuevos, ${r.prestamos} créditos nuevos, ${r.corregidos} con fechas corregidas, ${r.pagos} pagos, ${r.documentos} documentos.`);
   return r;
 }
 

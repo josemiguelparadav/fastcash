@@ -82,6 +82,11 @@ function validarClave(password, password2) {
   return errores;
 }
 
+function claveCorrecta(db, usuarioId, password) {
+  const u = db.prepare('SELECT password_hash FROM usuarios WHERE id = ?').get(usuarioId);
+  return Boolean(u && bcrypt.compareSync(String(password || ''), u.password_hash));
+}
+
 function cambiarClave(db, usuarioId, password) {
   db.prepare('UPDATE usuarios SET password_hash = ? WHERE id = ?').run(bcrypt.hashSync(password, 10), usuarioId);
 }
@@ -97,4 +102,4 @@ function validarRegistro({ nombre, email, password, password2, documento, telefo
   return errores;
 }
 
-module.exports = { hacerMaster, promoverMastersDeEntorno, crearUsuario, registrarCliente, autenticar, asegurarAdmin, hayMaster, validarMaster, validarClave, cambiarClave, validarRegistro };
+module.exports = { claveCorrecta, hacerMaster, promoverMastersDeEntorno, crearUsuario, registrarCliente, autenticar, asegurarAdmin, hayMaster, validarMaster, validarClave, cambiarClave, validarRegistro };

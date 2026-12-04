@@ -9,7 +9,7 @@ const { sumarDias, sumarMeses } = require('./fechas');
 
 const PERIODOS_POR_ANIO = { semanal: 52, quincenal: 24, mensual: 12 };
 const ETIQUETAS_FRECUENCIA = { semanal: 'Semanal', quincenal: 'Quincenal', mensual: 'Mensual' };
-const SISTEMAS = { plano: 'Interés plano mensual', interes: 'Solo interés mensual (capital al final)', frances: 'Sistema francés (cuota fija)' };
+const SISTEMAS = { plano: 'A plazo: capital + interés cada mes', interes: 'Indefinido: solo paga interés', frances: 'Cuota fija (francés, tasa anual)' };
 
 function cuotasParaMeses(meses, frecuencia) {
   return Math.max(1, Math.round((meses * PERIODOS_POR_ANIO[frecuencia]) / 12));

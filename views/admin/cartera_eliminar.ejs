@@ -1,0 +1,21 @@
+<%- include('../partials/cabecera') %>
+<div class="tarjeta formulario" style="max-width:560px">
+  <h1>Eliminar «<%= c.nombre %>»</h1>
+  <% if (error) { %><div class="aviso aviso-error" role="alert"><%= error %></div><% } %>
+  <p>Esta cartera tiene <strong><%= n %></strong> crédito(s)<%= c.inversionista ? ` y es del inversionista ${c.inversionista}` : '' %>. Esta acción no se puede deshacer.</p>
+  <form method="post" action="/admin/carteras/<%= c.id %>/eliminar">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <% if (n) { %>
+    <div class="campo"><label>¿Qué hago con sus créditos?</label>
+      <label class="pequeno"><input type="radio" name="creditos" value="conservar" checked> Conservarlos sin cartera (después puedes transferirlos a otra)</label><br>
+      <label class="pequeno"><input type="radio" name="creditos" value="eliminar"> Eliminarlos también, con sus cuotas y pagos</label>
+    </div>
+    <% } %>
+    <div class="campo"><label for="codigo">Para confirmar, escribe este código: <strong style="font-family:monospace;font-size:1.2rem;letter-spacing:3px;user-select:none"><%= codigo %></strong></label>
+      <input id="codigo" name="codigo" required autocomplete="off" maxlength="10" style="text-transform:uppercase"></div>
+    <div class="campo"><label for="password">Tu contraseña</label><input id="password" name="password" type="password" required autocomplete="current-password"></div>
+    <button class="btn btn-peligro" type="submit">Eliminar cartera</button>
+    <a class="btn btn-sec" href="/admin/carteras">Cancelar</a>
+  </form>
+</div>
+<%- include('../partials/pie') %>
