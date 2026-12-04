@@ -5,6 +5,7 @@
 # Opcional: ADMIN_PASSWORD (si no se define, la primera visita crea el usuario master en /configurar)
 #   SESSION_SECRET  texto largo y aleatorio para las sesiones
 # Opcional: ADMIN_EMAIL
+# Opcional: CARTERA_JSON  contenido de cartera.json; se carga al arrancar si la base está vacía
 name: Desplegar en Firebase
 on:
   push:
@@ -59,11 +60,13 @@ jobs:
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
           ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
           SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          CARTERA_JSON: ${{ secrets.CARTERA_JSON }}
         run: |
           ENV_FILE="$RUNNER_TEMP/env.yaml"
           node -e '
             const e = { BUCKET: process.env.BUCKET, DOCS_PATH: "/data/documentos", SESSION_SECRET: process.env.SESSION_SECRET, ADMIN_PASSWORD: process.env.ADMIN_PASSWORD };
             if (process.env.ADMIN_EMAIL) e.ADMIN_EMAIL = process.env.ADMIN_EMAIL;
+            if (process.env.CARTERA_JSON) e.CARTERA_JSON = Buffer.from(process.env.CARTERA_JSON).toString("base64");
             require("fs").writeFileSync(process.argv[1], Object.entries(e).filter(([, v]) => v).map(([k, v]) => k + ": " + JSON.stringify(v)).join("\n") + "\n");
           ' "$ENV_FILE"
           gcloud run deploy "$SERVICIO" --source . --region "$REGION" --quiet \
