@@ -1,18 +1,24 @@
 <%- include('../partials/cabecera') %>
 <div class="cabecera-pagina">
   <h1>Clientes</h1>
-  <form method="get" action="/admin/clientes" style="display:flex;gap:8px;flex:1;max-width:420px">
-    <input name="q" value="<%= q %>" placeholder="Buscar por nombre, CI, correo o teléfono" aria-label="Buscar">
-    <button class="btn btn-sec" type="submit">Buscar</button>
-  </form>
+  <div class="acciones">
+    <form method="get" class="en-linea"><input name="q" value="<%= q %>" placeholder="Nombre, CI, teléfono, institución" aria-label="Buscar"><button class="btn btn-sm btn-sec">Buscar</button></form>
+    <a class="btn" href="/admin/clientes/nuevo">+ Nuevo cliente</a>
+  </div>
 </div>
 <div class="tarjeta">
-  <% if (!clientes.length) { %><p class="vacio">No se encontraron clientes.</p><% } else { %>
+  <% if (!clientes.length) { %><p class="vacio">No hay clientes<%= q ? ' que coincidan' : '' %>.</p><% } else { %>
   <div class="tabla-wrap"><table>
-    <thead><tr><th>Nombre</th><th>CI</th><th>Teléfono</th><th>Correo</th><th class="num">Préstamos</th><th>Situación</th><th>Registro</th></tr></thead>
+    <thead><tr><th>Cliente</th><th>Institución</th><th class="num">Saldo</th><th>Próximo cobro</th><th>Expediente</th><th>Contacto</th></tr></thead>
     <tbody><% clientes.forEach(c => { %>
-      <tr><td><a href="/admin/clientes/<%= c.id %>"><%= c.nombre %></a></td><td><%= c.documento || '—' %></td><td><%= c.telefono || '—' %></td><td><%= c.email %></td>
-      <td class="num"><%= c.prestamos %></td><td><% if (c.en_mora) { %><span class="etq etq-en_mora">En mora</span><% } else { %><span class="etq etq-activo">Al día</span><% } %></td><td><%= fecha(c.creado_en) %></td></tr>
+      <tr class="<%= c.en_mora ? 'vencida' : '' %>">
+        <td><a href="/admin/clientes/<%= c.id %>"><strong><%= c.nombre %></strong></a><div class="sub">CI <%= c.ci || '—' %><%= c.telefono ? ' · ' + c.telefono : '' %></div></td>
+        <td><%= c.institucion || '—' %></td>
+        <td class="num"><%= dinero(c.saldo_cents) %><% if (c.en_mora) { %><div class="sub"><span class="etq etq-en_mora">En mora</span></div><% } %></td>
+        <td><%= c.proximo ? fecha(c.proximo) : '—' %></td>
+        <td><%= c.documentos %> doc.</td>
+        <td><%- include('../partials/contacto', { cl: c, compacto: true }) %></td>
+      </tr>
     <% }) %></tbody>
   </table></div>
   <% } %>

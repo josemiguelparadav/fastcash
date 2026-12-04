@@ -8,20 +8,26 @@ const svc = require('../lib/servicio');
 
 const router = express.Router();
 router.use(requiereRol('cliente'));
+router.use((req, res, next) => {
+  if (!req.session.usuario.clienteId) {
+    return res.status(403).render('error', { titulo: 'Cuenta sin ficha', mensaje: 'Tu cuenta aún no está vinculada a una ficha de cliente. Comunícate con la oficina.' });
+  }
+  next();
+});
 
 router.get('/', (req, res) => {
   const db = req.app.get('db');
-  const uid = req.session.usuario.id;
-  const ids = db.prepare("SELECT id FROM prestamos WHERE usuario_id = ? AND estado != 'pagado'").all(uid);
+  const uid = req.session.usuario.clienteId;
+  const ids = db.prepare("SELECT id FROM prestamos WHERE cliente_id = ? AND estado != 'pagado'").all(uid);
   for (const { id } of ids) svc.actualizarPrestamo(db, id);
 
-  const solicitudes = db.prepare('SELECT * FROM solicitudes WHERE usuario_id = ? ORDER BY id DESC').all(uid);
+  const solicitudes = db.prepare('SELECT * FROM solicitudes WHERE cliente_id = ? ORDER BY id DESC').all(uid);
   const prestamos = db
     .prepare(
       `SELECT p.*,
         (SELECT MIN(fecha_vencimiento) FROM cuotas c WHERE c.prestamo_id = p.id AND c.estado != 'pagada') AS proximo_vencimiento,
         (SELECT COALESCE(SUM(monto_cents - pagado_cents + mora_cents - mora_pagada_cents), 0) FROM cuotas c WHERE c.prestamo_id = p.id) AS saldo_cents
-       FROM prestamos p WHERE p.usuario_id = ? ORDER BY p.id DESC`
+       FROM prestamos p WHERE p.cliente_id = ? ORDER BY p.id DESC`
     )
     .all(uid);
   res.render('cliente/panel', { titulo: 'Mi cuenta', solicitudes, prestamos });
@@ -59,7 +65,7 @@ router.post('/solicitar', (req, res) => {
 
   if (errores.length) return res.status(400).render('cliente/solicitar', { titulo: 'Solicitar préstamo', errores, datos: b });
 
-  const { id } = svc.crearSolicitud(db, req.session.usuario.id, {
+  const { id } = svc.crearSolicitud(db, req.session.usuario.clienteId, {
     monto_cents: monto,
     plazo: cuotasParaMeses(plazoMeses, b.frecuencia),
     frecuencia: b.frecuencia,
@@ -76,7 +82,7 @@ router.post('/solicitar', (req, res) => {
 
 router.get('/solicitudes/:id', (req, res) => {
   const db = req.app.get('db');
-  const s = db.prepare('SELECT * FROM solicitudes WHERE id = ? AND usuario_id = ?').get(req.params.id, req.session.usuario.id);
+  const s = db.prepare('SELECT * FROM solicitudes WHERE id = ? AND cliente_id = ?').get(req.params.id, req.session.usuario.clienteId);
   if (!s) return res.status(404).render('error', { titulo: 'No encontrada', mensaje: 'La solicitud no existe.' });
   const prestamo = db.prepare('SELECT id FROM prestamos WHERE solicitud_id = ?').get(s.id);
   res.render('cliente/solicitud', { titulo: `Solicitud #${s.id}`, s, prestamo });
@@ -84,7 +90,7 @@ router.get('/solicitudes/:id', (req, res) => {
 
 router.get('/prestamos/:id', (req, res) => {
   const db = req.app.get('db');
-  const p = db.prepare('SELECT * FROM prestamos WHERE id = ? AND usuario_id = ?').get(req.params.id, req.session.usuario.id);
+  const p = db.prepare('SELECT * FROM prestamos WHERE id = ? AND cliente_id = ?').get(req.params.id, req.session.usuario.clienteId);
   if (!p) return res.status(404).render('error', { titulo: 'No encontrado', mensaje: 'El préstamo no existe.' });
   svc.actualizarPrestamo(db, p.id);
   p.estado = db.prepare('SELECT estado FROM prestamos WHERE id = ?').get(p.id).estado;

@@ -9,7 +9,7 @@
 <div class="rejilla rejilla-kpi">
   <div class="kpi"><div class="etiqueta">Monto</div><div class="valor"><%= dinero(p.monto_cents) %></div></div>
   <div class="kpi"><div class="etiqueta">Cuota <%= FRECUENCIAS[p.frecuencia].toLowerCase() %></div><div class="valor"><%= dinero(p.cuota_cents) %></div></div>
-  <div class="kpi"><div class="etiqueta">Tasa anual</div><div class="valor"><%= p.tasa_anual %>%</div></div>
+  <div class="kpi"><div class="etiqueta">Tasa</div><div class="valor"><%= tasaTxt(p) %></div></div>
   <div class="kpi <%= saldo.moraCents > 0 ? 'alerta' : '' %>"><div class="etiqueta">Saldo total<%= saldo.moraCents > 0 ? ' (incl. mora)' : '' %></div><div class="valor"><%= dinero(saldo.totalCents) %></div></div>
 </div>
 <div class="tarjeta">

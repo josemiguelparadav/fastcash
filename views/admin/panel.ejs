@@ -1,50 +1,83 @@
 <%- include('../partials/cabecera') %>
-<div class="cabecera-pagina"><h1>Panel de administración</h1><span class="texto-2"><%= fecha(hoy) %></span></div>
-<div class="rejilla rejilla-kpi">
-  <a class="kpi" href="/admin/solicitudes" style="text-decoration:none;color:inherit"><div class="etiqueta">Solicitudes pendientes</div><div class="valor"><%= kpi.pendientes %></div></a>
-  <div class="kpi"><div class="etiqueta">Préstamos activos</div><div class="valor"><%= kpi.activos %></div></div>
-  <a class="kpi <%= kpi.enMora ? 'alerta' : '' %>" href="/admin/prestamos?estado=en_mora" style="text-decoration:none;color:inherit"><div class="etiqueta">Préstamos en mora</div><div class="valor"><%= kpi.enMora %></div></a>
-  <div class="kpi"><div class="etiqueta">Clientes</div><div class="valor"><%= kpi.clientes %></div></div>
+<div class="cabecera-pagina">
+  <h1>Estado de la cartera</h1>
+  <div class="acciones">
+    <a class="btn btn-sec" href="/admin/clientes/nuevo">Nuevo cliente</a>
+    <a class="btn" href="/admin/creditos/nuevo">Nuevo crédito</a>
+  </div>
 </div>
+
 <div class="rejilla rejilla-kpi">
-  <div class="kpi"><div class="etiqueta">Cartera vigente (capital)</div><div class="valor"><%= dinero(kpi.carteraCapital) %></div></div>
-  <div class="kpi <%= kpi.carteraVencida ? 'alerta' : '' %>"><div class="etiqueta">Cartera vencida</div><div class="valor"><%= dinero(kpi.carteraVencida) %></div></div>
-  <div class="kpi"><div class="etiqueta">Total desembolsado</div><div class="valor"><%= dinero(kpi.desembolsado) %></div></div>
-  <div class="kpi"><div class="etiqueta">Cobrado este mes</div><div class="valor"><%= dinero(kpi.cobradoMes) %></div></div>
+  <div class="kpi"><div class="etiqueta">Capital colocado</div><div class="valor"><%= dinero(kpi.colocado) %></div><div class="sub"><%= kpi.creditosActivos %> créditos activos · <%= kpi.clientesActivos %> clientes</div></div>
+  <div class="kpi"><div class="etiqueta">Capital por recuperar</div><div class="valor"><%= dinero(kpi.capitalPendiente) %></div></div>
+  <div class="kpi"><div class="etiqueta">Total por cobrar</div><div class="valor"><%= dinero(kpi.porCobrar) %></div><div class="sub">capital + interés pendiente</div></div>
+  <a class="kpi <%= kpi.vencido ? 'alerta' : '' %>" href="/admin/cobranza?vista=vencidas" style="text-decoration:none;color:inherit"><div class="etiqueta">Vencido</div><div class="valor"><%= dinero(kpi.vencido) %></div><div class="sub"><%= kpi.enMora %> crédito(s) con atraso</div></a>
 </div>
 
 <div class="rejilla rejilla-2">
   <div class="tarjeta">
-    <h2>Solicitudes por revisar</h2>
-    <% if (!ultimasSolicitudes.length) { %><p class="vacio">No hay solicitudes pendientes 🎉</p><% } else { %>
-    <div class="tabla-wrap"><table>
-      <thead><tr><th>Cliente</th><th class="num">Monto</th><th class="num">Score</th><th>Sugerencia</th></tr></thead>
-      <tbody><% ultimasSolicitudes.forEach(s => { %>
-        <tr><td><a href="/admin/solicitudes/<%= s.id %>"><%= s.nombre %></a></td><td class="num"><%= dinero(s.monto_cents) %></td><td class="num"><%= s.score %></td><td><span class="etq etq-<%= s.recomendacion %>"><%= s.recomendacion %></span></td></tr>
-      <% }) %></tbody>
-    </table></div>
-    <% } %>
+    <h2>Cobranza de <%= ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][Number(hoy.slice(5,7)) - 1] %></h2>
+    <div class="rejilla" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">
+      <div><div class="sub">Esperado</div><div style="font-size:1.4rem;font-weight:700"><%= dinero(kpi.esperadoMes) %></div></div>
+      <div><div class="sub">Cobrado</div><div style="font-size:1.4rem;font-weight:700;color:var(--ok)"><%= dinero(kpi.cobradoMes) %></div></div>
+      <div><div class="sub">Falta</div><div style="font-size:1.4rem;font-weight:700"><%= dinero(Math.max(0, kpi.esperadoMes - kpi.cobradoMes)) %></div></div>
+    </div>
+    <div class="progreso" title="<%= kpi.avanceMes %>%"><i style="width:<%= kpi.avanceMes %>%"></i></div>
+    <p class="sub"><%= kpi.avanceMes %>% de lo esperado este mes</p>
+    <h2 style="margin-top:18px">Antigüedad de la cartera</h2>
+    <% const maxT = Math.max(1, ...antiguedad.map(t => t.montoCents)); %>
+    <% antiguedad.forEach((t, i) => { %>
+      <div class="tramo"><span><%= t.nombre %> <span class="sub">(<%= t.prestamos %>)</span></span><div class="barra"><i class="t<%= i %>" style="width:<%= Math.round(t.montoCents / maxT * 100) %>%"></i></div><strong><%= dinero(t.montoCents) %></strong></div>
+    <% }) %>
   </div>
   <div class="tarjeta">
-    <h2>Vencimientos próximos 7 días</h2>
-    <% if (!proximos.length) { %><p class="vacio">Sin vencimientos próximos.</p><% } else { %>
-    <div class="tabla-wrap"><table>
-      <thead><tr><th>Vence</th><th>Cliente</th><th>Cuota</th><th class="num">Pendiente</th></tr></thead>
-      <tbody><% proximos.forEach(c => { %>
-        <tr><td><%= fecha(c.fecha_vencimiento) %></td><td><a href="/admin/prestamos/<%= c.prestamo_id %>"><%= c.nombre %></a></td><td>#<%= c.numero %></td><td class="num"><%= dinero(c.monto_cents - c.pagado_cents) %></td></tr>
-      <% }) %></tbody>
-    </table></div>
+    <div class="cabecera-pagina" style="margin-bottom:6px"><h2 style="margin:0">Próximos 6 meses</h2><a href="/admin/proyeccion">Ver proyección completa →</a></div>
+    <% const maxP = Math.max(1, ...proy.map(f => f.esperado)); const MESES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic']; %>
+    <div class="proy" style="--n:<%= proy.length %>">
+      <% proy.forEach(f => { %>
+        <div class="col" title="<%= f.mes %>: esperado <%= dinero(f.esperado) %>, cobrado <%= dinero(f.cobrado) %>">
+          <span class="val"><%= f.esperado ? (f.esperado / 100000).toFixed(1) + 'k' : '' %></span>
+          <i class="int" style="height:<%= f.interes / maxP * 100 %>%"></i>
+          <i class="cap" style="height:<%= f.capital / maxP * 100 %>%"></i>
+          <% if (f.cobrado) { %><i class="cob" style="height:<%= Math.min(100, f.cobrado / maxP * 100) %>%"></i><% } %>
+        </div>
+      <% }) %>
+    </div>
+    <div class="proy-ejes" style="--n:<%= proy.length %>"><% proy.forEach(f => { %><span><%= MESES[Number(f.mes.slice(5)) - 1] %></span><% }) %></div>
+    <div class="leyenda"><span style="--c:var(--marca)">Capital</span><span style="--c:#5eead4">Interés</span><span style="--c:var(--texto)">Cobrado</span></div>
+    <% if (carteras.length) { %>
+      <h2 style="margin-top:18px">Carteras</h2>
+      <div class="tabla-wrap"><table>
+        <thead><tr><th>Cartera</th><th class="num">Colocado</th><th class="num">Por cobrar</th><th class="num">Cobrado</th></tr></thead>
+        <tbody><% carteras.forEach(c => { %><tr><td><a href="/admin/proyeccion?cartera=<%= c.id %>"><%= c.nombre %></a><% if (c.inversionista) { %> <span class="sub"><%= c.inversionista %></span><% } %></td><td class="num"><%= dinero(c.colocado) %></td><td class="num"><%= dinero(c.por_cobrar) %></td><td class="num"><%= dinero(c.cobrado) %></td></tr><% }) %></tbody>
+      </table></div>
     <% } %>
   </div>
 </div>
 
 <div class="tarjeta">
-  <h2>Clientes en mora</h2>
-  <% if (!morosos.length) { %><p class="vacio">No hay clientes en mora.</p><% } else { %>
+  <div class="cabecera-pagina" style="margin-bottom:6px"><h2 style="margin:0">Cuotas vencidas (<%= vencidas.length %>)</h2><a href="/admin/cobranza?vista=vencidas">Ir a cobranza →</a></div>
+  <% if (!vencidas.length) { %><p class="vacio">No hay cuotas vencidas. 🎉</p><% } else { %>
   <div class="tabla-wrap"><table>
-    <thead><tr><th>Préstamo</th><th>Cliente</th><th>Teléfono</th><th>Vencido desde</th><th class="num">Monto vencido</th></tr></thead>
-    <tbody><% morosos.forEach(m => { %>
-      <tr class="vencida"><td><a href="/admin/prestamos/<%= m.id %>">#<%= m.id %></a></td><td><%= m.nombre %></td><td><%= m.telefono || '—' %></td><td><%= fecha(m.desde) %></td><td class="num"><%= dinero(m.vencido) %></td></tr>
+    <thead><tr><th>Cliente</th><th>Cuota</th><th>Venció</th><th class="num">Atraso</th><th class="num">Pendiente</th><th>Contacto</th><th></th></tr></thead>
+    <tbody><% vencidas.slice(0, 10).forEach(c => { %>
+      <tr class="vencida"><td><a href="/admin/clientes/<%= c.cliente_id %>"><%= c.nombre %></a><div class="sub"><%= c.institucion || '' %></div></td><td><%= c.numero %>/<%= c.plazo %></td><td><%= fecha(c.fecha_vencimiento) %></td><td class="num"><%= diasEntre(c.fecha_vencimiento, hoy) %> d</td><td class="num"><strong><%= dinero(c.pendiente_cents) %></strong></td>
+      <td><%- include('../partials/contacto', { cl: { id: c.cliente_id, telefono: c.telefono, email: c.email }, cuota: c, compacto: true }) %></td>
+      <td><%- include('../partials/pagar', { cuotaId: c.id, monto: c.pendiente_cents, volver: '/admin' }) %></td></tr>
+    <% }) %></tbody>
+  </table></div>
+  <% } %>
+</div>
+
+<div class="tarjeta">
+  <div class="cabecera-pagina" style="margin-bottom:6px"><h2 style="margin:0">Por cobrar en los próximos 10 días (<%= proximas.length %>)</h2><a href="/admin/calendario">Ver calendario →</a></div>
+  <% if (!proximas.length) { %><p class="vacio">Sin cobros en los próximos 10 días.</p><% } else { %>
+  <div class="tabla-wrap"><table>
+    <thead><tr><th>Vence</th><th>Cliente</th><th>Cuota</th><th class="num">Monto</th><th>Recordatorio</th><th></th></tr></thead>
+    <tbody><% proximas.forEach(c => { %>
+      <tr><td><%= fecha(c.fecha_vencimiento) %></td><td><a href="/admin/clientes/<%= c.cliente_id %>"><%= c.nombre %></a></td><td><%= c.numero %>/<%= c.plazo %></td><td class="num"><%= dinero(c.pendiente_cents) %></td>
+      <td><%- include('../partials/contacto', { cl: { id: c.cliente_id, telefono: c.telefono, email: c.email }, cuota: c, compacto: true }) %></td>
+      <td><%- include('../partials/pagar', { cuotaId: c.id, monto: c.pendiente_cents, volver: '/admin' }) %></td></tr>
     <% }) %></tbody>
   </table></div>
   <% } %>

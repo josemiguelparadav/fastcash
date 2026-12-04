@@ -1,6 +1,6 @@
 'use strict';
 const express = require('express');
-const { autenticar, crearUsuario, validarRegistro } = require('../lib/usuarios');
+const { autenticar, registrarCliente, validarRegistro } = require('../lib/usuarios');
 
 const router = express.Router();
 
@@ -23,7 +23,11 @@ function iniciarSesion(req, res, usuario) {
 }
 
 router.post('/login', (req, res) => {
-  const usuario = autenticar(req.app.get('db'), req.body.email, req.body.password);
+  const db = req.app.get('db');
+  const usuario = autenticar(db, req.body.email, req.body.password);
+  if (usuario && usuario.rol === 'cliente') {
+    usuario.clienteId = db.prepare('SELECT id FROM clientes WHERE usuario_id = ?').get(usuario.id)?.id || null;
+  }
   if (!usuario) {
     return res.status(401).render('login', { titulo: 'Ingresar', error: 'Correo o contraseña incorrectos.', email: req.body.email || '' });
   }
@@ -45,8 +49,15 @@ router.post('/registro', (req, res) => {
     errores.push('Ya existe una cuenta con ese correo.');
   }
   if (errores.length) return res.status(400).render('registro', { titulo: 'Crear cuenta', errores, datos });
-  const id = crearUsuario(db, { ...datos, password: req.body.password, rol: 'cliente' });
-  iniciarSesion(req, res, { id, nombre: datos.nombre, email: datos.email, rol: 'cliente' });
+  let ids;
+  try {
+    ids = registrarCliente(db, { ...datos, password: req.body.password });
+  } catch (e) {
+    if (e.message !== 'CI_DUPLICADO') throw e;
+    errores.push('Ese CI ya está registrado como cliente. Comunícate con la oficina para activar tu acceso.');
+    return res.status(400).render('registro', { titulo: 'Crear cuenta', errores, datos });
+  }
+  iniciarSesion(req, res, { id: ids.usuarioId, clienteId: ids.clienteId, nombre: datos.nombre, email: datos.email, rol: 'cliente' });
 });
 
 router.post('/logout', (req, res) => {

@@ -8,10 +8,11 @@
     <div class="tarjeta">
       <h2>Solicitante</h2>
       <dl class="datos">
-        <dt>Nombre</dt><dd><a href="/admin/clientes/<%= s.usuario_id %>"><%= s.nombre %></a></dd>
-        <dt>CI</dt><dd><%= s.documento || '—' %></dd>
-        <dt>Correo</dt><dd><%= s.email %></dd>
-        <dt>Teléfono</dt><dd><%= s.telefono || '—' %></dd>
+        <dt>Nombre</dt><dd><a href="/admin/clientes/<%= s.cliente_id %>"><%= s.nombre %></a></dd>
+        <dt>CI</dt><dd><%= s.ci || '—' %></dd>
+        <dt>Institución</dt><dd><%= s.institucion || '—' %></dd>
+        <dt>Correo</dt><dd><%= s.email || '—' %></dd>
+        <dt>Teléfono</dt><dd><%= s.telefono || '—' %> <%- include('../partials/contacto', { cl: { id: s.cliente_id, telefono: s.telefono, email: s.email }, compacto: true }) %></dd>
         <dt>Historial</dt><dd><%= historial.prestamosPagados %> pagado(s) · <%= historial.prestamosActivos %> activo(s) · <%= historial.cuotasConAtraso %> cuota(s) con atraso</dd>
       </dl>
     </div>
@@ -43,7 +44,7 @@
         <div>
           <div>Riesgo <span class="etq etq-<%= s.nivel_riesgo %>"><%= s.nivel_riesgo %></span></div>
           <div>Sugerencia <span class="etq etq-<%= s.recomendacion %>"><%= s.recomendacion %></span></div>
-          <div class="pequeno texto-2">Tasa sugerida: <%= s.tasa_sugerida %>% anual</div>
+          <div class="pequeno texto-2">Tasa sugerida: <%= s.tasa_sugerida %>% <%= sistema === 'plano' ? 'mensual' : 'anual' %></div>
         </div>
       </div>
       <% (detalle.alertas || []).forEach(a => { %><div class="aviso aviso-error pequeno"><%= a %></div><% }) %>
@@ -63,11 +64,15 @@
         <input type="hidden" name="_csrf" value="<%= csrf %>">
         <div class="fila">
           <div class="campo"><label for="monto">Monto a desembolsar</label><input id="monto" name="monto" type="number" step="0.01" min="1" value="<%= num(s.monto_cents) %>" required></div>
-          <div class="campo"><label for="tasa_anual">Tasa anual (%)</label><input id="tasa_anual" name="tasa_anual" type="number" step="0.01" min="0" max="300" value="<%= s.tasa_sugerida %>" required></div>
-          <div class="campo"><label for="fecha_desembolso">Fecha de desembolso</label><input id="fecha_desembolso" name="fecha_desembolso" type="date" value="<%= hoy %>" required></div>
+          <div class="campo"><label for="tasa">Tasa <%= sistema === 'plano' ? 'mensual' : 'anual' %> (%)</label><input id="tasa" name="tasa" type="number" step="0.01" min="0" max="300" value="<%= s.tasa_sugerida %>" required></div>
+        </div>
+        <div class="fila">
+          <div class="campo"><label for="fecha_desembolso">Fecha de entrega</label><input id="fecha_desembolso" name="fecha_desembolso" type="date" value="<%= hoy %>" required></div>
+          <div class="campo"><label for="fecha_primera_cuota">Primera cuota</label><input id="fecha_primera_cuota" name="fecha_primera_cuota" type="date" value="<%= primera %>"></div>
+          <div class="campo"><label for="cartera_id">Cartera</label><select id="cartera_id" name="cartera_id"><option value="">Sin cartera</option><% carteras.forEach(c => { %><option value="<%= c.id %>"><%= c.nombre %></option><% }) %></select></div>
         </div>
         <p class="pequeno texto-2">Con la tasa sugerida: cuota de <strong><%= dinero(simulacion.cuotaCents) %></strong>, intereses totales <%= dinero(simulacion.totalInteresCents) %>.</p>
-        <button class="btn" type="submit" onclick="return confirm('¿Aprobar y crear el préstamo?')">Aprobar préstamo</button>
+        <button class="btn" type="submit" onclick="return confirm('¿Aprobar y crear el crédito?')">Aprobar crédito</button>
       </form>
     </div>
     <div class="tarjeta formulario">
@@ -79,7 +84,7 @@
       </form>
     </div>
     <% } else if (prestamo) { %>
-      <a class="btn" href="/admin/prestamos/<%= prestamo.id %>">Ver préstamo #<%= prestamo.id %></a>
+      <a class="btn" href="/admin/prestamos/<%= prestamo.id %>">Ver crédito #<%= prestamo.id %></a>
     <% } %>
   </div>
 </div>

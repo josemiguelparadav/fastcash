@@ -3,12 +3,26 @@ const bcrypt = require('bcryptjs');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function crearUsuario(db, { nombre, email, password, rol = 'cliente', documento, telefono }) {
+function crearUsuario(db, { nombre, email, password, rol = 'cliente' }) {
   const hash = bcrypt.hashSync(password, 10);
-  const r = db
-    .prepare('INSERT INTO usuarios (nombre, email, password_hash, rol, documento, telefono) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(nombre, email.toLowerCase(), hash, rol, documento || null, telefono || null);
+  const r = db.prepare('INSERT INTO usuarios (nombre, email, password_hash, rol) VALUES (?, ?, ?, ?)').run(nombre, email.toLowerCase(), hash, rol);
   return Number(r.lastInsertRowid);
+}
+
+/**
+ * Cliente del portal: crea el usuario y su ficha de cliente.
+ * Si el CI ya tiene ficha, NO se vincula automáticamente (cualquiera podría escribir un CI ajeno
+ * y ver créditos de otra persona): se rechaza y la oficina hace el vínculo tras verificar identidad.
+ */
+function registrarCliente(db, { nombre, email, password, documento, telefono }) {
+  const { transaccion } = require('../db');
+  if (db.prepare('SELECT 1 FROM clientes WHERE ci = ?').get(documento)) throw new Error('CI_DUPLICADO');
+  return transaccion(db, () => {
+    const usuarioId = crearUsuario(db, { nombre, email, password, rol: 'cliente' });
+    const r = db.prepare('INSERT INTO clientes (usuario_id, nombre, ci, telefono, email) VALUES (?, ?, ?, ?, ?)')
+      .run(usuarioId, nombre, documento, telefono, email.toLowerCase());
+    return { usuarioId, clienteId: Number(r.lastInsertRowid) };
+  });
 }
 
 function autenticar(db, email, password) {
@@ -38,4 +52,4 @@ function validarRegistro({ nombre, email, password, password2, documento, telefo
   return errores;
 }
 
-module.exports = { crearUsuario, autenticar, asegurarAdmin, validarRegistro };
+module.exports = { crearUsuario, registrarCliente, autenticar, asegurarAdmin, validarRegistro };

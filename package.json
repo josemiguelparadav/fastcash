@@ -11,13 +11,15 @@
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
     "dev": "node --disable-warning=ExperimentalWarning --watch src/server.js",
     "seed": "node --disable-warning=ExperimentalWarning scripts/seed.js",
-    "test": "node --disable-warning=ExperimentalWarning --test \"tests/**/*.test.js\""
+    "test": "node --disable-warning=ExperimentalWarning --test \"tests/**/*.test.js\"",
+    "importar": "node --disable-warning=ExperimentalWarning scripts/importar.js"
   },
   "license": "UNLICENSED",
   "dependencies": {
     "bcryptjs": "^2.4.3",
     "ejs": "^3.1.10",
     "express": "^4.22.3",
-    "express-session": "^1.19.0"
+    "express-session": "^1.19.0",
+    "multer": "^2.5.0"
   }
 }

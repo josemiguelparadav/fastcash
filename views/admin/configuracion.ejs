@@ -8,11 +8,21 @@
     <h2>General</h2>
     <div class="fila">
       <div class="campo"><label for="nombre_empresa">Nombre de la empresa</label><input id="nombre_empresa" name="nombre_empresa" maxlength="60" required value="<%= config.nombre_empresa %>"></div>
+      <div class="campo"><label for="razon_social">Razón social (recibos)</label><input id="razon_social" name="razon_social" maxlength="80" value="<%= config.razon_social %>"></div>
+    </div>
+    <div class="fila">
       <div class="campo"><label for="moneda">Símbolo de moneda</label><input id="moneda" name="moneda" maxlength="5" required value="<%= config.moneda %>"></div>
+      <div class="campo"><label for="codigo_pais">Código de país (WhatsApp)</label><input id="codigo_pais" name="codigo_pais" maxlength="4" required value="<%= config.codigo_pais %>"></div>
+      <div class="campo"><label for="dia_pago">Día de cobro del mes</label><input id="dia_pago" name="dia_pago" type="number" min="1" max="28" step="1" value="<%= config.dia_pago %>"></div>
     </div>
   </div>
   <div class="tarjeta">
     <h2>Tasas</h2>
+    <div class="fila">
+      <div class="campo"><label for="sistema">Sistema de cálculo</label><select id="sistema" name="sistema"><option value="plano" <%= config.sistema === 'plano' ? 'selected' : '' %>>Interés plano mensual sobre capital</option><option value="frances" <%= config.sistema === 'frances' ? 'selected' : '' %>>Cuota fija (francés)</option></select></div>
+      <div class="campo"><label for="tasa_mensual">Tasa mensual plana (%)</label><input id="tasa_mensual" name="tasa_mensual" type="number" step="0.01" min="0" value="<%= config.tasa_mensual %>"></div>
+      <div class="campo"><label for="rendimiento_inversionista">Rendimiento inversionista por defecto (% mensual)</label><input id="rendimiento_inversionista" name="rendimiento_inversionista" type="number" step="0.01" min="0" value="<%= config.rendimiento_inversionista %>"></div>
+    </div>
     <div class="fila">
       <div class="campo"><label for="tasa_base_anual">Tasa base anual (%)</label><input id="tasa_base_anual" name="tasa_base_anual" type="number" step="0.01" min="0" value="<%= config.tasa_base_anual %>"><span class="ayuda">Para riesgo bajo</span></div>
       <div class="campo"><label for="recargo_riesgo_medio">Recargo riesgo medio (pp)</label><input id="recargo_riesgo_medio" name="recargo_riesgo_medio" type="number" step="0.01" min="0" value="<%= config.recargo_riesgo_medio %>"><span class="ayuda">Riesgo alto = doble recargo</span></div>
@@ -26,6 +36,12 @@
       <div class="campo"><label for="monto_maximo">Monto máximo</label><input id="monto_maximo" name="monto_maximo" type="number" step="1" min="0" value="<%= config.monto_maximo %>"></div>
       <div class="campo"><label for="plazo_maximo_meses">Plazo máximo (meses)</label><input id="plazo_maximo_meses" name="plazo_maximo_meses" type="number" step="1" min="1" value="<%= config.plazo_maximo_meses %>"></div>
     </div>
+  </div>
+  <div class="tarjeta">
+    <h2>Mensajes de cobro (WhatsApp y correo)</h2>
+    <p class="ayuda">Puedes usar {nombre}, {empresa}, {cuota}, {monto}, {fecha} y {dias}.</p>
+    <div class="campo"><label for="plantilla_recordatorio">Recordatorio (antes del vencimiento)</label><textarea id="plantilla_recordatorio" name="plantilla_recordatorio" rows="3" maxlength="600"><%= config.plantilla_recordatorio %></textarea></div>
+    <div class="campo"><label for="plantilla_mora">Cuota vencida</label><textarea id="plantilla_mora" name="plantilla_mora" rows="3" maxlength="600"><%= config.plantilla_mora %></textarea></div>
   </div>
   <button class="btn" type="submit">Guardar cambios</button>
 </form>

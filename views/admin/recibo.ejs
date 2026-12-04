@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><%= titulo %></title>
+<link rel="stylesheet" href="/css/styles.css"></head>
+<body class="recibo-body">
+<div class="recibo">
+  <div class="no-imprimir" style="margin-bottom:12px"><button class="btn" onclick="window.print()">Imprimir</button> <a class="btn btn-sec" href="/admin/prestamos/<%= p.id %>">Volver</a></div>
+  <header class="recibo-cab">
+    <div><h1><%= config.razon_social || config.nombre_empresa %></h1><div>Recibo de crédito</div></div>
+    <div class="recibo-num">N° <%= p.numero_recibo || String(p.id).padStart(5, '0') %></div>
+  </header>
+  <p>Fecha: <strong><%= fecha(p.fecha_desembolso) %></strong></p>
+  <p>Recibí de <strong><%= config.razon_social || config.nombre_empresa %></strong> a crédito: <strong><%= p.descripcion || 'artículos' %></strong>
+     por un valor de <strong><%= dinero(p.monto_cents) %></strong>, que me comprometo a pagar en <strong><%= p.plazo %></strong> cuotas
+     <%= (FRECUENCIAS[p.frecuencia] || '').toLowerCase() %>es de <strong><%= dinero(p.cuota_cents) %></strong>, según el siguiente plan de pagos:</p>
+  <table class="recibo-tabla">
+    <thead><tr><th>Cuota</th><th>Fecha de pago</th><th class="num">Monto</th><th>Firma / sello</th></tr></thead>
+    <tbody><% cuotas.forEach(c => { %><tr><td><%= c.numero %></td><td><%= fecha(c.fecha_vencimiento) %></td><td class="num"><%= dinero(c.monto_cents) %></td><td><%= c.estado === 'pagada' ? 'PAGADO ' + fecha(c.fecha_pago) : '' %></td></tr><% }) %></tbody>
+    <tfoot><tr><th colspan="2">Total</th><th class="num"><%= dinero(total) %></th><th></th></tr></tfoot>
+  </table>
+  <div class="recibo-firmas">
+    <div><div class="linea"></div><strong><%= p.nombre %></strong><br>CI <%= p.ci || '' %> <%= p.ci_ext || '' %><% if (p.institucion) { %><br><%= p.institucion %><% } %></div>
+    <div><div class="linea"></div><strong><%= config.razon_social || config.nombre_empresa %></strong></div>
+  </div>
+</div>
+</body></html>

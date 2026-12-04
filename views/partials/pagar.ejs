@@ -1,0 +1,9 @@
+<%# Botón de pago rápido. Variables: cuotaId, monto (centavos), volver %>
+<form method="post" action="/admin/cuotas/<%= cuotaId %>/pagar" class="en-linea" onsubmit="return confirm('¿Registrar el pago de <%= dinero(monto) %>?')">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <input type="hidden" name="volver" value="<%= volver %>">
+  <select name="metodo" aria-label="Método de pago">
+    <% Object.entries(METODOS_PAGO).forEach(([k, v]) => { %><option value="<%= k %>"><%= v %></option><% }) %>
+  </select>
+  <button class="btn btn-sm" type="submit">Pagar <%= dinero(monto) %></button>
+</form>
