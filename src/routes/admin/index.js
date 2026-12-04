@@ -12,5 +12,6 @@ router.use('/carteras', require('./carteras'));
 router.use('/solicitudes', require('./solicitudes'));
 router.use('/configuracion', require('./configuracion'));
 router.use('/importar', require('./importar'));
+router.use('/usuarios', require('./usuarios'));
 
 module.exports = router;

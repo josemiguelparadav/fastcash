@@ -63,7 +63,7 @@ npm run importar -- otra/ruta.json    # u otro archivo
 
 El formato está documentado al inicio de `scripts/importar.js`. La importación es idempotente: si se repite, los clientes ya existentes se omiten.
 
-Administrador inicial: `admin@fastcash.local` / `admin123`. Puedes cambiarlo con las variables de entorno antes del primer inicio.
+**Usuario master inicial:** la primera vez que se abre la app (sin ningún master), pide crear la cuenta master con tu propio correo y contraseña. Desde **Usuarios** un master crea a los demás masters (cada uno con su acceso) y cambia su contraseña. Si defines `ADMIN_PASSWORD` antes del primer inicio, se crea `admin@fastcash.local` (o `ADMIN_EMAIL`) con esa clave. `npm run seed` (demo local) usa `admin@fastcash.local` / `admin123`.
 Portal de cliente de demostración: `cliente@demo.com` / `cliente123`.
 
 ### Variables de entorno
@@ -74,7 +74,7 @@ Portal de cliente de demostración: `cliente@demo.com` / `cliente123`.
 | `DB_PATH` | Archivo SQLite | `data/fastcash.db` |
 | `DOCS_PATH` | Carpeta de documentos del expediente | `data/documentos` |
 | `SESSION_SECRET` | Secreto de sesión (**obligatorio en producción**) | aleatorio |
-| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Administrador inicial | ver arriba |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Master inicial (opcional) | si no se define, se crea en `/configurar` |
 | `COOKIE_SECURE=1` | Cookies solo por HTTPS | — |
 | `TRUST_PROXY=1` | Si corre detrás de un proxy o balanceador | — |
 
@@ -91,7 +91,7 @@ Configuración (una sola vez), en GitHub → Settings → Secrets and variables 
 |---|---|
 | `GCP_PROJECT_ID` | id del proyecto de Firebase |
 | `GCP_SA_KEY` | clave JSON de una cuenta de servicio con los roles: Cloud Run Admin, Service Account User, Cloud Build Editor, Artifact Registry Administrator, Storage Admin, Firebase Hosting Admin, Service Usage Admin |
-| `ADMIN_PASSWORD` | contraseña del administrador |
+| `ADMIN_PASSWORD` | (opcional) clave del master inicial; sin ella, la primera visita lo crea en `/configurar` |
 | `SESSION_SECRET` | texto largo aleatorio |
 
 Para cargar la cartera en la app publicada: Ajustes → **Importar cartera** (archivo `cartera.json` + PDFs).

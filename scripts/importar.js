@@ -15,7 +15,7 @@ if (!fs.existsSync(archivo)) {
 }
 const db = abrir(process.env.DB_PATH || path.join(__dirname, '..', 'data', 'fastcash.db'));
 asegurarAdmin(db);
-const adminId = db.prepare("SELECT id FROM usuarios WHERE rol = 'admin' ORDER BY id LIMIT 1").get().id;
+const adminId = db.prepare("SELECT id FROM usuarios WHERE rol = 'admin' ORDER BY id LIMIT 1").get()?.id ?? null;
 const r = importarCartera(db, JSON.parse(fs.readFileSync(archivo, 'utf8')), {
   adminId,
   buscarArchivo: (nombre) => path.resolve(path.dirname(archivo), nombre),
