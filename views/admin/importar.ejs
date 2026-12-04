@@ -1,0 +1,16 @@
+<%- include('../partials/cabecera') %>
+<div style="max-width:760px">
+<h1>Importar cartera</h1>
+<p class="texto-2">Sube el archivo <strong>cartera.json</strong> y, si quieres, los PDFs del expediente que nombra (por ejemplo <em>Cliente_5.pdf</em>). Los clientes que ya existen (mismo CI o mismo nombre) se omiten, así que puedes repetirlo sin duplicar nada.</p>
+<% if (resultado) { %>
+  <div class="aviso aviso-ok">Importación lista: <strong><%= resultado.clientes %></strong> clientes nuevos (<%= resultado.omitidos %> ya existían), <%= resultado.prestamos %> créditos, <%= resultado.pagos %> cuotas marcadas como pagadas y <%= resultado.documentos %> documentos.</div>
+  <% avisos.forEach(a => { %><div class="aviso aviso-error pequeno"><%= a %></div><% }) %>
+  <p><a class="btn" href="/admin">Ver el panel</a> <a class="btn btn-sec" href="/admin/clientes">Ver clientes</a></p>
+<% } %>
+<form method="post" action="/admin/importar?_csrf=<%= encodeURIComponent(csrf) %>" enctype="multipart/form-data" class="formulario tarjeta">
+  <div class="campo"><label for="cartera">Archivo de la cartera (cartera.json)</label><input id="cartera" name="cartera" type="file" accept=".json,application/json" required></div>
+  <div class="campo"><label for="archivos">PDFs o fotos del expediente (opcional, puedes elegir varios)</label><input id="archivos" name="archivos" type="file" accept="application/pdf,image/*" multiple></div>
+  <button class="btn" type="submit">Importar</button>
+</form>
+</div>
+<%- include('../partials/pie') %>

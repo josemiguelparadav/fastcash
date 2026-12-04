@@ -27,7 +27,7 @@ function crearApp({ db, secreto = process.env.SESSION_SECRET || crypto.randomByt
   app.use(express.urlencoded({ extended: false, limit: '50kb' }));
   app.use(
     session({
-      name: 'fastcash.sid',
+      name: '__session', // Firebase Hosting solo reenvía la cookie "__session" a Cloud Run
       secret: secreto,
       resave: false,
       saveUninitialized: false,
