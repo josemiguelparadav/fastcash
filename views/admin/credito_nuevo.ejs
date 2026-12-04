@@ -14,7 +14,7 @@
     <div class="campo"><label for="frecuencia">Frecuencia</label><select id="frecuencia" name="frecuencia"><% Object.entries(FRECUENCIAS).forEach(([k, v]) => { %><option value="<%= k %>" <%= datos.frecuencia === k ? 'selected' : '' %>><%= v %></option><% }) %></select></div>
   </div>
   <div class="fila">
-    <div class="campo"><label for="sistema">Sistema</label><select id="sistema" name="sistema"><option value="plano" <%= datos.sistema === 'plano' ? 'selected' : '' %>>Interés plano mensual sobre capital</option><option value="frances" <%= datos.sistema === 'frances' ? 'selected' : '' %>>Cuota fija (francés, tasa anual)</option></select></div>
+    <div class="campo"><label for="sistema">Sistema</label><select id="sistema" name="sistema"><option value="plano" <%= datos.sistema === 'plano' ? 'selected' : '' %>>Interés plano mensual sobre capital</option><option value="interes" <%= datos.sistema === 'interes' ? 'selected' : '' %>>Solo interés mensual (indefinido, capital al final)</option><option value="frances" <%= datos.sistema === 'frances' ? 'selected' : '' %>>Cuota fija (francés, tasa anual)</option></select></div>
     <div class="campo"><label for="tasa" id="tasa-lbl">Tasa (%)</label><input id="tasa" name="tasa" type="number" step="0.01" min="0" max="300" required value="<%= datos.tasa %>"></div>
   </div>
   <div class="fila">
@@ -43,7 +43,7 @@
   var fmt = new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   function d(c) { return mon + ' ' + fmt.format(c / 100); }
   function fe(s) { var p = s.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
-  function lbl() { document.getElementById('tasa-lbl').textContent = f.sistema.value === 'plano' ? 'Tasa mensual (%)' : 'Tasa anual (%)'; }
+  function lbl() { document.getElementById('tasa-lbl').textContent = f.sistema.value !== 'frances' ? 'Tasa mensual (%)' : 'Tasa anual (%)'; }
   var t;
   function sim() {
     lbl(); clearTimeout(t);

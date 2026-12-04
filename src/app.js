@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const express = require('express');
 const session = require('express-session');
 const { leerConfig } = require('./db');
-const { ETIQUETAS_FRECUENCIA } = require('./lib/amortizacion');
+const { ETIQUETAS_FRECUENCIA, SISTEMAS } = require('./lib/amortizacion');
 const { TIPOS_EMPLEO } = require('./lib/scoring');
 const fechas = require('./lib/fechas');
 const contacto = require('./lib/contacto');
@@ -82,7 +82,8 @@ function crearApp({ db, secreto = process.env.SESSION_SECRET || crypto.randomByt
     res.locals.telValido = (t) => Boolean(contacto.telefonoInternacional(t, config.codigo_pais));
     res.locals.correoValido = (e) => Boolean(contacto.enlaceCorreo(e));
     res.locals.diasEntre = fechas.diasEntre;
-    res.locals.tasaTxt = (p) => `${Number(p.tasa)}% ${p.sistema === 'plano' ? 'mensual' : 'anual'}`;
+    res.locals.tasaTxt = (p) => `${Number(p.tasa)}% ${p.sistema === 'frances' ? 'anual' : 'mensual'}`;
+    res.locals.SISTEMAS = SISTEMAS;
     res.locals.METODOS_PAGO = { efectivo: 'Efectivo', transferencia: 'Transferencia', qr: 'QR', debito_automatico: 'Débito automático', descuento_planilla: 'Descuento por planilla' };
     res.locals.FRECUENCIAS = ETIQUETAS_FRECUENCIA;
     res.locals.TIPOS_EMPLEO = TIPOS_EMPLEO;

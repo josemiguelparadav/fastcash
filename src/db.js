@@ -5,13 +5,13 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { DatabaseSync } = require('node:sqlite');
 
-const VERSION_ESQUEMA = 2;
+const VERSION_ESQUEMA = 3;
 
 const CONFIG_POR_DEFECTO = {
   nombre_empresa: 'FastCash',
   razon_social: '',   // aparece en recibos y recordatorios
   moneda: 'Bs',
-  sistema: 'plano',               // 'plano' (interés mensual fijo sobre el capital) o 'frances'
+  sistema: 'plano',               // 'plano' (interés mensual fijo sobre el capital), 'interes' (solo interés) o 'frances'
   tasa_mensual: '10',             // % mensual (sistema plano)
   tasa_base_anual: '36',          // % anual (sistema francés)
   recargo_riesgo_medio: '12',     // puntos porcentuales adicionales sobre la tasa base
@@ -104,7 +104,7 @@ CREATE TABLE IF NOT EXISTS prestamos (
   solicitud_id INTEGER UNIQUE REFERENCES solicitudes(id),
   cliente_id INTEGER NOT NULL REFERENCES clientes(id),
   cartera_id INTEGER REFERENCES carteras(id),
-  sistema TEXT NOT NULL DEFAULT 'plano' CHECK (sistema IN ('plano','frances')),
+  sistema TEXT NOT NULL DEFAULT 'plano' CHECK (sistema IN ('plano','frances','interes')),
   monto_cents INTEGER NOT NULL,
   tasa REAL NOT NULL,              -- % mensual (plano) o % anual (francés)
   plazo INTEGER NOT NULL,
@@ -196,7 +196,8 @@ function abrir(archivo) {
   const db = new DatabaseSync(archivo);
   const version = db.prepare('PRAGMA user_version').get().user_version;
   const tieneTablas = db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='usuarios'").get().n > 0;
-  if (tieneTablas && version < VERSION_ESQUEMA) {
+  if (tieneTablas && version === 2) migrarV3(db);
+  else if (tieneTablas && version < VERSION_ESQUEMA) {
     db.close();
     throw new Error(
       `La base de datos ${archivo} usa un esquema anterior (v${version}). ` +
@@ -210,6 +211,25 @@ function abrir(archivo) {
   const insertar = db.prepare('INSERT OR IGNORE INTO configuracion (clave, valor) VALUES (?, ?)');
   for (const [clave, valor] of Object.entries(CONFIG_POR_DEFECTO)) insertar.run(clave, valor);
   return db;
+}
+
+/**
+ * v2 → v3: agrega el sistema 'interes' (solo interés mensual). SQLite no permite cambiar un CHECK,
+ * así que se reconstruye la tabla prestamos conservando todos los datos (procedimiento oficial de SQLite).
+ */
+function migrarV3(db) {
+  const ddl = SCHEMA.match(/CREATE TABLE IF NOT EXISTS prestamos \([\s\S]*?\n\);/)[0].replace('IF NOT EXISTS prestamos', 'prestamos_v3');
+  db.exec('PRAGMA foreign_keys = OFF;');
+  db.exec('BEGIN');
+  try {
+    db.exec(ddl);
+    db.exec('INSERT INTO prestamos_v3 SELECT * FROM prestamos; DROP TABLE prestamos; ALTER TABLE prestamos_v3 RENAME TO prestamos;');
+    db.exec('PRAGMA user_version = 3');
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
 }
 
 /** Ejecuta fn dentro de una transacción (admite anidamiento con SAVEPOINT). */

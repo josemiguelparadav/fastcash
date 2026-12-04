@@ -209,6 +209,29 @@ function montoHastaCuota(db, cuotaId) {
   return { prestamoId: c.prestamo_id, numero: c.numero, montoCents: r.m };
 }
 
+/**
+ * Crédito de solo interés: el cliente devuelve el capital. La primera cuota pendiente que aún no venció
+ * (o la próxima) pasa a llevar el capital y se eliminan las cuotas de interés posteriores; luego se cobra todo lo adeudado.
+ */
+function cancelarSoloInteres(db, prestamoId, { metodo, referencia, fecha, registradoPor } = {}) {
+  const fechaPago = fecha || fechas.hoy();
+  return transaccion(db, () => {
+    const p = db.prepare('SELECT * FROM prestamos WHERE id = ?').get(prestamoId);
+    if (!p) throw new ErrorNegocio('Préstamo no encontrado');
+    if (p.sistema !== 'interes') throw new ErrorNegocio('Solo aplica a créditos de solo interés');
+    if (p.estado === 'pagado') throw new ErrorNegocio('El préstamo ya está cancelado');
+    const pendientes = db.prepare("SELECT * FROM cuotas WHERE prestamo_id = ? AND estado != 'pagada' ORDER BY numero").all(prestamoId);
+    const final = pendientes.find((c) => c.fecha_vencimiento >= fechaPago) || pendientes.at(-1);
+    db.prepare('DELETE FROM cuotas WHERE prestamo_id = ? AND numero > ? AND pagado_cents = 0').run(prestamoId, final.numero);
+    db.prepare("UPDATE cuotas SET capital_cents = 0, monto_cents = interes_cents WHERE prestamo_id = ? AND numero < ? AND estado != 'pagada'").run(prestamoId, final.numero);
+    db.prepare('UPDATE cuotas SET capital_cents = ?, monto_cents = interes_cents + ? WHERE id = ?').run(p.monto_cents, p.monto_cents, final.id);
+    db.prepare('UPDATE prestamos SET plazo = ? WHERE id = ?').run(final.numero, prestamoId);
+    const total = saldoPrestamo(db, prestamoId).totalCents;
+    registrarPago(db, prestamoId, { montoCents: total, metodo, referencia: referencia || 'Devolución del capital', fecha: fechaPago, registradoPor });
+    return total;
+  });
+}
+
 /** Botón "Pagar cuota": salda la cuota indicada y las anteriores pendientes. */
 function pagarCuota(db, cuotaId, { metodo, referencia, fecha, registradoPor } = {}) {
   const fechaPago = fecha || fechas.hoy();
@@ -350,6 +373,7 @@ function resumenCarteras(db) {
 }
 
 module.exports = {
+  cancelarSoloInteres,
   ErrorNegocio,
   CAMPOS_CLIENTE,
   TIPOS_GESTION,

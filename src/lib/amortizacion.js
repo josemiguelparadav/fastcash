@@ -2,12 +2,14 @@
 // Planes de pago. Montos en centavos.
 //  - 'plano':   interés fijo por periodo sobre el capital original (p. ej. 10 % mensual).
 //               Bs 4.000 a 4 meses al 10 % → 4 cuotas de Bs 1.400 (capital 1.000 + interés 400).
+//  - 'interes': solo interés mensual (crédito "indefinido"): cada cuota es el interés sobre el capital
+//               y el capital se devuelve entero en la última cuota (o antes, al cancelar).
 //  - 'frances': cuota fija con interés sobre saldo, tasa anual.
 const { sumarDias, sumarMeses } = require('./fechas');
 
 const PERIODOS_POR_ANIO = { semanal: 52, quincenal: 24, mensual: 12 };
 const ETIQUETAS_FRECUENCIA = { semanal: 'Semanal', quincenal: 'Quincenal', mensual: 'Mensual' };
-const SISTEMAS = { plano: 'Interés plano mensual', frances: 'Sistema francés (cuota fija)' };
+const SISTEMAS = { plano: 'Interés plano mensual', interes: 'Solo interés mensual (capital al final)', frances: 'Sistema francés (cuota fija)' };
 
 function cuotasParaMeses(meses, frecuencia) {
   return Math.max(1, Math.round((meses * PERIODOS_POR_ANIO[frecuencia]) / 12));
@@ -46,6 +48,7 @@ function calcularCuota(montoCents, tasa, numeroCuotas, frecuencia, sistema = 'fr
     const interes = Math.round(montoCents * tasaPeriodoPlano(tasa, frecuencia));
     return Math.round(montoCents / numeroCuotas) + interes;
   }
+  if (sistema === 'interes') return Math.round(montoCents * tasaPeriodoPlano(tasa, frecuencia));
   const r = tasa / 100 / PERIODOS_POR_ANIO[frecuencia];
   if (r === 0) return Math.ceil(montoCents / numeroCuotas);
   return Math.round((montoCents * r) / (1 - Math.pow(1 + r, -numeroCuotas)));
@@ -64,6 +67,13 @@ function generarPlan({ sistema = 'frances', montoCents, tasa, numeroCuotas, frec
     const capitalBase = Math.round(montoCents / numeroCuotas);
     for (let k = 1; k <= numeroCuotas; k++) {
       const capital = k === numeroCuotas ? saldo : Math.min(capitalBase, saldo);
+      saldo -= capital;
+      plan.push({ numero: k, fecha_vencimiento: fechaCuota(fechaPrimeraCuota, k, frecuencia), capital_cents: capital, interes_cents: interes, monto_cents: capital + interes, saldo_cents: saldo });
+    }
+  } else if (sistema === 'interes') {
+    const interes = Math.round(montoCents * tasaPeriodoPlano(tasa, frecuencia));
+    for (let k = 1; k <= numeroCuotas; k++) {
+      const capital = k === numeroCuotas ? montoCents : 0;
       saldo -= capital;
       plan.push({ numero: k, fecha_vencimiento: fechaCuota(fechaPrimeraCuota, k, frecuencia), capital_cents: capital, interes_cents: interes, monto_cents: capital + interes, saldo_cents: saldo });
     }

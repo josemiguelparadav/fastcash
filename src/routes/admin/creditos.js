@@ -58,7 +58,7 @@ router.post('/creditos', (req, res) => {
     const montoCents = aCentavos(b.monto);
     if (Number.isNaN(montoCents)) throw new svc.ErrorNegocio('Ingresa un monto válido');
     const id = svc.crearPrestamo(db, {
-      clienteId: Number(b.cliente_id), carteraId: Number(b.cartera_id) || null, sistema: b.sistema === 'frances' ? 'frances' : 'plano',
+      clienteId: Number(b.cliente_id), carteraId: Number(b.cartera_id) || null, sistema: ['frances', 'interes'].includes(b.sistema) ? b.sistema : 'plano',
       montoCents, tasa: Number(String(b.tasa).replace(',', '.')), plazo: entero(b.plazo), frecuencia: ['semanal', 'quincenal', 'mensual'].includes(b.frecuencia) ? b.frecuencia : 'mensual',
       fechaDesembolso: fecha(b.fecha_desembolso), fechaPrimeraCuota: fecha(b.fecha_primera_cuota), descripcion: texto(b.descripcion), numeroRecibo: texto(b.numero_recibo, 30),
     });
@@ -114,6 +114,19 @@ router.post('/prestamos/:id/pagos', (req, res) => {
   });
 });
 
+router.post('/prestamos/:id/devolver-capital', (req, res) => {
+  const db = req.app.get('db');
+  const id = Number(req.params.id);
+  const volver = `/admin/prestamos/${id}`;
+  manejar(req, res, volver, () => {
+    const f = fecha(req.body.fecha) || fechas.hoy();
+    if (f > fechas.hoy()) throw new svc.ErrorNegocio('La fecha del pago no puede ser futura');
+    const total = svc.cancelarSoloInteres(db, id, { metodo: METODOS.includes(req.body.metodo) ? req.body.metodo : 'efectivo', fecha: f, registradoPor: req.session.usuario.id });
+    flash(req, 'ok', `Crédito cancelado: se cobraron ${res.locals.dinero(total)} (capital + intereses pendientes).`);
+    res.redirect(volver);
+  });
+});
+
 /** Botón de pago rápido desde el calendario, la cobranza o el cronograma. */
 router.post('/cuotas/:id/pagar', (req, res) => {
   const db = req.app.get('db');
@@ -158,7 +171,7 @@ router.get('/creditos/simular', (req, res) => {
     const n = entero(req.query.plazo);
     const fp = fecha(req.query.fecha_primera_cuota);
     if (!(montoCents > 0) || !(n >= 1 && n <= 120) || !fp) return res.json({ ok: false });
-    const r = generarPlan({ sistema: req.query.sistema === 'frances' ? 'frances' : 'plano', montoCents, tasa: Number(req.query.tasa) || 0, numeroCuotas: n, frecuencia: ['semanal', 'quincenal', 'mensual'].includes(req.query.frecuencia) ? req.query.frecuencia : 'mensual', fechaPrimeraCuota: fp });
+    const r = generarPlan({ sistema: ['frances', 'interes'].includes(req.query.sistema) ? req.query.sistema : 'plano', montoCents, tasa: Number(req.query.tasa) || 0, numeroCuotas: n, frecuencia: ['semanal', 'quincenal', 'mensual'].includes(req.query.frecuencia) ? req.query.frecuencia : 'mensual', fechaPrimeraCuota: fp });
     res.json({ ok: true, cuota: r.cuotaCents, total: r.totalCents, interes: r.totalInteresCents, plan: r.plan.map((c) => ({ n: c.numero, f: c.fecha_vencimiento, m: c.monto_cents })) });
   } catch {
     res.json({ ok: false });

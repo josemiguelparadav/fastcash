@@ -134,4 +134,4 @@ El repositorio es público, así que `cartera.json` **no** se sube a git. Para q
 - **Firebase:** en GitHub → *Settings → Secrets → Actions* → secreto `CARTERA_JSON` con el mismo contenido.
 - **Local:** basta con tener `datos/cartera.json`.
 
-Se carga al arrancar solo si la base no tiene clientes, así que nunca pisa lo que registres después. Los PDFs del expediente se suben en *Importar cartera* o en la ficha de cada cliente.
+Se revisa en cada arranque y solo agrega los clientes y créditos que falten: nunca modifica ni borra lo que registres. Así, si actualizas `CARTERA_JSON` con créditos nuevos, aparecen al reiniciar. Los PDFs del expediente se suben en *Importar cartera* o en la ficha de cada cliente.
