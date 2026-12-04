@@ -178,6 +178,22 @@ test('panel admin: cliente, crédito directo, cobranza, calendario, pago rápido
   await adm.subir(`${clienteUrl}/documentos?_csrf=${encodeURIComponent(token)}`, rechazo);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM documentos').get().n, 1);
 
+  // Importar cartera desde el panel (JSON + PDF)
+  const imp = await adm.get('/admin/importar');
+  const tk = imp.html.match(/name="_csrf" value="([^"]+)"|_csrf=([^"&]+)/);
+  const tokenImp = decodeURIComponent(tk[1] || tk[2]);
+  const fdi = new FormData();
+  fdi.append('cartera', new Blob([JSON.stringify({ carteras: [{ clave: 'x', nombre: 'Cartera X', rendimiento_mensual: 5 }], clientes: [
+    { nombre: 'Importada Prueba', ci: '5550099', telefono: '70000099', documentos: [{ archivo: 'exp.pdf', tipo: 'expediente' }],
+      prestamos: [{ cartera: 'x', monto: 4000, plazo: 4, fecha_desembolso: '2026-09-01', cuotas_pagadas: 1 }] }] })], { type: 'application/json' }), 'cartera.json');
+  fdi.append('archivos', new Blob(['%PDF-1.4 exp'], { type: 'application/pdf' }), 'exp.pdf');
+  const ri = await adm.subir(`/admin/importar?_csrf=${encodeURIComponent(tokenImp)}`, fdi);
+  assert.equal(ri.status, 200);
+  assert.match(ri.html, /<strong>1<\/strong> clientes nuevos/);
+  const nuevo = db.prepare("SELECT id FROM clientes WHERE ci = '5550099'").get();
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM documentos WHERE cliente_id = ?').get(nuevo.id).n, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cuotas c JOIN prestamos p ON p.id = c.prestamo_id WHERE p.cliente_id = ? AND c.estado = 'pagada'").get(nuevo.id).n, 1);
+
   for (const r of ['/admin', '/admin/proyeccion', '/admin/carteras', '/admin/prestamos', '/admin/clientes', '/admin/configuracion', '/admin/solicitudes', '/admin/cobranza?vista=promesas']) {
     assert.equal((await adm.get(r)).status, 200, r);
   }

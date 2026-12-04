@@ -1,0 +1,85 @@
+# Publica la app en Firebase (Hosting + Cloud Run) cada vez que se actualiza main.
+# Requiere en GitHub → Settings → Secrets and variables → Actions:
+#   GCP_PROJECT_ID  id del proyecto de Firebase
+#   GCP_SA_KEY      clave JSON de una cuenta de servicio con permisos de despliegue
+#   ADMIN_PASSWORD  contraseña del administrador inicial
+#   SESSION_SECRET  texto largo y aleatorio para las sesiones
+# Opcional: ADMIN_EMAIL
+name: Desplegar en Firebase
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency: desplegar
+env:
+  REGION: southamerica-east1
+  SERVICIO: fastcash
+jobs:
+  desplegar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Revisar configuración
+        id: cfg
+        env:
+          PROYECTO: ${{ secrets.GCP_PROJECT_ID }}
+          CLAVE: ${{ secrets.GCP_SA_KEY }}
+        run: |
+          if [ -z "$PROYECTO" ] || [ -z "$CLAVE" ]; then
+            echo "::warning::Faltan los secretos GCP_PROJECT_ID y GCP_SA_KEY: no se despliega."
+            echo "listo=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "listo=si" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.cfg.outputs.listo == 'si'
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+      - if: steps.cfg.outputs.listo == 'si'
+        uses: google-github-actions/setup-gcloud@v2
+      - name: Preparar el proyecto (APIs y bucket)
+        if: steps.cfg.outputs.listo == 'si'
+        env:
+          PROYECTO: ${{ secrets.GCP_PROJECT_ID }}
+        run: |
+          gcloud config set project "$PROYECTO"
+          gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com storage.googleapis.com firebasehosting.googleapis.com
+          BUCKET="$PROYECTO-fastcash-datos"
+          gcloud storage buckets describe "gs://$BUCKET" >/dev/null 2>&1 || gcloud storage buckets create "gs://$BUCKET" --location="$REGION" --uniform-bucket-level-access --public-access-prevention
+          echo "BUCKET=$BUCKET" >> "$GITHUB_ENV"
+      - name: Desplegar en Cloud Run
+        if: steps.cfg.outputs.listo == 'si'
+        env:
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+        run: |
+          ENV_FILE="$RUNNER_TEMP/env.yaml"
+          node -e '
+            const e = { BUCKET: process.env.BUCKET, DOCS_PATH: "/data/documentos", SESSION_SECRET: process.env.SESSION_SECRET, ADMIN_PASSWORD: process.env.ADMIN_PASSWORD };
+            if (process.env.ADMIN_EMAIL) e.ADMIN_EMAIL = process.env.ADMIN_EMAIL;
+            require("fs").writeFileSync(process.argv[1], Object.entries(e).filter(([, v]) => v).map(([k, v]) => k + ": " + JSON.stringify(v)).join("\n") + "\n");
+          ' "$ENV_FILE"
+          gcloud run deploy "$SERVICIO" --source . --region "$REGION" --quiet \
+            --allow-unauthenticated --execution-environment gen2 \
+            --min-instances 0 --max-instances 1 --no-cpu-throttling --memory 512Mi --timeout 300 \
+            --env-vars-file "$ENV_FILE" \
+            --add-volume "name=docs,type=cloud-storage,bucket=$BUCKET,mount-options=only-dir=documentos" \
+            --add-volume-mount "volume=docs,mount-path=/data/documentos"
+          rm -f "$ENV_FILE"
+      - name: Publicar Firebase Hosting
+        if: steps.cfg.outputs.listo == 'si'
+        env:
+          PROYECTO: ${{ secrets.GCP_PROJECT_ID }}
+        run: npx --yes firebase-tools@13 deploy --only hosting --project "$PROYECTO" --non-interactive
+      - name: Dirección de la app
+        if: steps.cfg.outputs.listo == 'si'
+        env:
+          PROYECTO: ${{ secrets.GCP_PROJECT_ID }}
+        run: echo "::notice::La app está en https://$PROYECTO.web.app"

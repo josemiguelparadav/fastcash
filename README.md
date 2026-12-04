@@ -78,6 +78,24 @@ Portal de cliente de demostración: `cliente@demo.com` / `cliente123`.
 | `COOKIE_SECURE=1` | Cookies solo por HTTPS | — |
 | `TRUST_PROXY=1` | Si corre detrás de un proxy o balanceador | — |
 
+## Publicar en Firebase
+
+La app corre en **Cloud Run** detrás de **Firebase Hosting** (`https://<proyecto>.web.app`).
+- La base SQLite se replica en forma continua a un bucket de Cloud Storage con Litestream.
+- Los documentos del expediente se guardan en ese mismo bucket.
+- El workflow `.github/workflows/desplegar.yml` publica en cada push a `main`.
+
+Configuración (una sola vez), en GitHub → Settings → Secrets and variables → Actions:
+
+| Secreto | Valor |
+|---|---|
+| `GCP_PROJECT_ID` | id del proyecto de Firebase |
+| `GCP_SA_KEY` | clave JSON de una cuenta de servicio con los roles: Cloud Run Admin, Service Account User, Cloud Build Editor, Artifact Registry Administrator, Storage Admin, Firebase Hosting Admin, Service Usage Admin |
+| `ADMIN_PASSWORD` | contraseña del administrador |
+| `SESSION_SECRET` | texto largo aleatorio |
+
+Para cargar la cartera en la app publicada: Ajustes → **Importar cartera** (archivo `cartera.json` + PDFs).
+
 ## Pruebas
 
 ```bash

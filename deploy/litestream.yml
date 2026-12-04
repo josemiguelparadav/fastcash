@@ -1,0 +1,8 @@
+# Réplica continua de la base en el bucket de Cloud Storage (variables definidas en Cloud Run).
+dbs:
+  - path: ${DB_PATH}
+    replicas:
+      - type: gcs
+        bucket: ${BUCKET}
+        path: db
+        sync-interval: 1s

@@ -1,6 +1,7 @@
 <%- include('../partials/cabecera') %>
 <div style="max-width:720px">
 <h1>Configuración</h1>
+<p class="texto-2"><a href="/admin/importar">Importar cartera desde archivo →</a></p>
 <%- include('../partials/errores') %>
 <form method="post" action="/admin/configuracion" class="formulario">
   <input type="hidden" name="_csrf" value="<%= csrf %>">
