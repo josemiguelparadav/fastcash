@@ -26,6 +26,7 @@ function cliente(base) {
   }
   return {
     get: (r) => pedir('GET', r),
+    cookie: () => cookie,
     post: async (r, form, desde) => pedir('POST', r, { ...form, _csrf: await csrf(desde || r) }),
     postSinToken: (r, form) => pedir('POST', r, form),
     subir: async (r, fd) => {
@@ -46,8 +47,11 @@ test('flujo web completo', async (t) => {
   assert.equal((await anon.get('/')).status, 200);
   assert.equal((await anon.get('/admin')).location, '/login');
 
-  // CSRF obligatorio
-  assert.equal((await anon.postSinToken('/login', { email: 'x', password: 'y' })).status, 403);
+  // CSRF obligatorio: un formulario sin token no hace nada y vuelve a la página
+  const sinToken = await anon.postSinToken('/login', { email: 'x', password: 'y' });
+  assert.equal(sinToken.status, 303);
+  assert.equal(sinToken.location, '/login');
+  assert.match((await anon.get('/login')).html, /desactualizada/);
 
   // Registro de cliente
   const ana = cliente(base);
@@ -238,4 +242,29 @@ test('usuarios master: primer arranque, crear masters y cambiar contraseña', as
   await anon.post(`/admin/usuarios/${socioId}/eliminar`, {}, '/admin/usuarios');
   assert.equal((await cliente(base).post('/login', { email: 'socio@test.com', password: 'nuevaClave9' })).status, 401);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM usuarios WHERE rol = 'admin'").get().n, 1);
+});
+
+test('la sesión del master sobrevive a un reinicio de la app', async (t) => {
+  const db = abrir(':memory:');
+  crearUsuario(db, { nombre: 'Admin', email: 'admin@test.com', password: 'admin12345', rol: 'admin' });
+  const s1 = crearApp({ db, secreto: 'fijo' }).listen(0);
+  const base1 = `http://127.0.0.1:${s1.address().port}`;
+  const adm = cliente(base1);
+  await adm.post('/login', { email: 'admin@test.com', password: 'admin12345' });
+  assert.equal((await adm.get('/admin')).status, 200);
+  const token = (await adm.get('/admin/usuarios')).html.match(/name="_csrf" value="([^"]+)"/)[1];
+  s1.close();
+
+  // "Reinicio": app nueva sobre la misma base, mismo secreto. La misma cookie sigue adentro.
+  const s2 = crearApp({ db, secreto: 'fijo' }).listen(0);
+  t.after(() => s2.close());
+  const cookie = adm.cookie();
+  const r = await fetch(`http://127.0.0.1:${s2.address().port}/admin`, { redirect: 'manual', headers: { cookie } });
+  assert.equal(r.status, 200);
+  // Un formulario abierto antes del reinicio sigue siendo válido
+  const f = await fetch(`http://127.0.0.1:${s2.address().port}/admin/usuarios/clave`, {
+    method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ _csrf: token, actual: 'admin12345', password: 'otraClave99', password2: 'otraClave99' }).toString(),
+  });
+  assert.equal(f.headers.get('location'), '/admin/usuarios');
 });

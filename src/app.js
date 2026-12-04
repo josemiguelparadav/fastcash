@@ -9,6 +9,7 @@ const { TIPOS_EMPLEO } = require('./lib/scoring');
 const fechas = require('./lib/fechas');
 const contacto = require('./lib/contacto');
 const { hayMaster } = require('./lib/usuarios');
+const { AlmacenSqlite } = require('./lib/sesiones');
 
 function crearApp({ db, secreto = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex') }) {
   const app = express();
@@ -30,13 +31,15 @@ function crearApp({ db, secreto = process.env.SESSION_SECRET || crypto.randomByt
     session({
       name: '__session', // Firebase Hosting solo reenvía la cookie "__session" a Cloud Run
       secret: secreto,
+      store: new AlmacenSqlite(db),
       resave: false,
       saveUninitialized: false,
+      rolling: true, // cada visita renueva el plazo: quien usa la app no tiene que volver a ingresar
       cookie: {
         httpOnly: true,
         sameSite: 'lax',
         secure: process.env.COOKIE_SECURE === '1',
-        maxAge: 1000 * 60 * 60 * 8,
+        maxAge: 1000 * 60 * 60 * 24 * 30, // 30 días sin usarla
       },
     })
   );
@@ -93,7 +96,16 @@ function crearApp({ db, secreto = process.env.SESSION_SECRET || crypto.randomByt
       const enviado = String(req.body?._csrf || req.query._csrf || '');
       const esperado = req.session.csrf;
       const ok = enviado.length === esperado.length && crypto.timingSafeEqual(Buffer.from(enviado), Buffer.from(esperado));
-      if (!ok) return res.status(403).render('error', { titulo: 'Sesión expirada', mensaje: 'El formulario expiró. Vuelve a intentarlo.' });
+      if (!ok) {
+        // Formulario viejo (p. ej. la página quedó abierta durante una actualización): se vuelve a la página
+        // con un token nuevo en lugar de mostrar un error. Si ya hay sesión, no se pierde.
+        const volver = req.path === '/login' || req.path === '/configurar' ? req.path : (req.get('referer') || '').replace(/^https?:\/\/[^/]+/, '');
+        if (volver && volver.startsWith('/') && !volver.startsWith('//')) {
+          req.session.flash = { tipo: 'error', mensaje: 'La página estaba desactualizada. Vuelve a enviar el formulario.' };
+          return req.session.save(() => res.redirect(303, volver));
+        }
+        return res.status(403).render('error', { titulo: 'Formulario vencido', mensaje: 'Vuelve a abrir la página e inténtalo de nuevo.' });
+      }
     }
     next();
   });
