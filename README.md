@@ -125,3 +125,13 @@ tests/                node:test
 - Cambiar la contraseña del administrador.
 - Reemplazar el almacén de sesiones en memoria (por ejemplo, con un store en SQLite o Redis) si se usan varias instancias.
 - Revisar las tasas, la mora y los textos legales según la normativa vigente (ASFI en Bolivia).
+
+## Cargar la cartera real automáticamente
+
+El repositorio es público, así que `cartera.json` **no** se sube a git. Para que la app publicada arranque con tu cartera:
+
+- **Render:** en el servicio → *Environment* → variable `CARTERA_JSON` = contenido completo de tu `cartera.json`.
+- **Firebase:** en GitHub → *Settings → Secrets → Actions* → secreto `CARTERA_JSON` con el mismo contenido.
+- **Local:** basta con tener `datos/cartera.json`.
+
+Se carga al arrancar solo si la base no tiene clientes, así que nunca pisa lo que registres después. Los PDFs del expediente se suben en *Importar cartera* o en la ficha de cada cliente.

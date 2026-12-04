@@ -17,6 +17,9 @@ services:
         generateValue: true
       - key: ADMIN_PASSWORD
         sync: false
+      # Pega aquí el contenido de tu cartera.json (no se sube a git). Se carga al arrancar si la base está vacía.
+      - key: CARTERA_JSON
+        sync: false
       - key: TRUST_PROXY
         value: "1"
       - key: COOKIE_SECURE

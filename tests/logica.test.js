@@ -144,3 +144,22 @@ test('cobranza: cuotas pendientes con contacto y gestiones/promesas', () => {
   const ag = svc.antiguedadCartera(db, '2026-12-15');
   assert.equal(ag.find((t) => t.nombre === '31–60 días').prestamos, 1);
 });
+
+test('cartera inicial: se carga sola desde CARTERA_JSON solo si la base está vacía', () => {
+  const { abrir } = require('../src/db');
+  const { cargarCarteraInicial } = require('../src/lib/cartera-inicial');
+  const db = abrir(':memory:');
+  const datos = {
+    carteras: [{ clave: 'a', nombre: 'Cartera A', inversionista: 'Inversionista A', rendimiento_mensual: 5 }],
+    clientes: [{ nombre: 'Cliente Ficticio', ci: '1112223', telefono: '70012345',
+      prestamos: [{ cartera: 'a', monto: 1000, plazo: 2, tasa: 10, sistema: 'plano', fecha_desembolso: '2026-09-01', fecha_primera_cuota: '2026-10-01', cuotas_pagadas: 1 }] }],
+  };
+  const env = { CARTERA_JSON: Buffer.from(JSON.stringify(datos)).toString('base64'), CARTERA_PATH: '/no/existe.json' };
+  const r = cargarCarteraInicial(db, { env, log: () => {} });
+  assert.equal(r.clientes, 1);
+  assert.equal(r.pagos, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM carteras WHERE nombre = 'Cartera A'").get().n, 1);
+  // Segundo arranque: ya hay clientes, no toca nada
+  assert.equal(cargarCarteraInicial(db, { env, log: () => {} }), null);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM clientes').get().n, 1);
+});
