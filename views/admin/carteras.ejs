@@ -1,0 +1,51 @@
+<%- include('../partials/cabecera') %>
+<h1>Carteras e inversionistas</h1>
+<p class="texto-2">Cada cartera agrupa los créditos fondeados por un inversionista. Por cada cuota cobrada, al inversionista le corresponde el capital de la cuota más su rendimiento mensual sobre el monto otorgado; el resto es margen de la empresa.<% if (sinCartera) { %> Hay <strong><%= sinCartera %></strong> crédito(s) sin cartera asignada.<% } %></p>
+<% const MESES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic']; %>
+<% carteras.forEach(c => { %>
+<div class="tarjeta">
+  <div class="cabecera-pagina" style="margin-bottom:8px"><h2 style="margin:0"><%= c.nombre %><%= c.inversionista ? ' · ' + c.inversionista : '' %> <% if (!c.activa) { %><span class="etq etq-rechazada">Inactiva</span><% } %></h2>
+    <a class="btn btn-sm btn-sec" href="/admin/prestamos?cartera=<%= c.id %>">Ver créditos</a></div>
+  <div class="rejilla rejilla-kpi">
+    <div class="kpi"><div class="etiqueta">Colocado</div><div class="valor"><%= dinero(c.colocado) %></div><div class="sub"><%= c.prestamos %> créditos</div></div>
+    <div class="kpi"><div class="etiqueta">Capital por recuperar</div><div class="valor"><%= dinero(c.capital_pendiente) %></div></div>
+    <div class="kpi"><div class="etiqueta">Por cobrar</div><div class="valor"><%= dinero(c.por_cobrar) %></div></div>
+    <div class="kpi"><div class="etiqueta">Cobrado</div><div class="valor" style="color:var(--ok)"><%= dinero(c.cobrado) %></div></div>
+  </div>
+  <div class="tabla-wrap"><table>
+    <thead><tr><th>Próximos meses</th><% c.proyeccion.forEach(f => { %><th class="num"><%= MESES[Number(f.mes.slice(5)) - 1] %> <%= f.mes.slice(2, 4) %></th><% }) %></tr></thead>
+    <tbody>
+      <tr><td>Cobro esperado</td><% c.proyeccion.forEach(f => { %><td class="num"><%= dinero(f.esperado) %></td><% }) %></tr>
+      <tr><td><strong>Pagar al inversionista</strong></td><% c.proyeccion.forEach(f => { %><td class="num"><strong><%= dinero(f.inversionista) %></strong></td><% }) %></tr>
+      <tr><td>Margen empresa</td><% c.proyeccion.forEach(f => { %><td class="num"><%= dinero(f.margen) %></td><% }) %></tr>
+    </tbody>
+  </table></div>
+  <details class="plegable"><summary>Editar cartera</summary>
+    <form method="post" action="/admin/carteras/<%= c.id %>" class="formulario" style="margin-top:8px">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="fila">
+        <div class="campo"><label>Nombre</label><input name="nombre" required maxlength="60" value="<%= c.nombre %>"></div>
+        <div class="campo"><label>Inversionista</label><input name="inversionista" maxlength="80" value="<%= c.inversionista || '' %>"></div>
+        <div class="campo"><label>Rendimiento mensual (%)</label><input name="rendimiento_mensual" type="number" step="0.01" min="0" max="100" value="<%= c.rendimiento_mensual %>"></div>
+        <div class="campo"><label>Estado</label><select name="activa"><option value="1" <%= c.activa ? 'selected' : '' %>>Activa</option><option value="0" <%= !c.activa ? 'selected' : '' %>>Inactiva</option></select></div>
+      </div>
+      <div class="campo"><label>Notas</label><input name="notas" maxlength="500" value="<%= c.notas || '' %>"></div>
+      <button class="btn btn-sm" type="submit">Guardar</button>
+    </form>
+  </details>
+</div>
+<% }) %>
+<div class="tarjeta formulario">
+  <h2>Nueva cartera</h2>
+  <form method="post" action="/admin/carteras">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="fila">
+      <div class="campo"><label for="n_nombre">Nombre</label><input id="n_nombre" name="nombre" required maxlength="60" placeholder="Cartera 3"></div>
+      <div class="campo"><label for="n_inv">Inversionista</label><input id="n_inv" name="inversionista" maxlength="80"></div>
+      <div class="campo"><label for="n_rend">Rendimiento mensual (%)</label><input id="n_rend" name="rendimiento_mensual" type="number" step="0.01" min="0" max="100" value="<%= config.rendimiento_inversionista %>"></div>
+    </div>
+    <div class="campo"><label for="n_notas">Notas</label><input id="n_notas" name="notas" maxlength="500"></div>
+    <button class="btn" type="submit">Crear cartera</button>
+  </form>
+</div>
+<%- include('../partials/pie') %>

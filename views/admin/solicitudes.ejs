@@ -11,7 +11,7 @@
     <thead><tr><th>#</th><th>Fecha</th><th>Cliente</th><th>CI</th><th class="num">Monto</th><th>Plazo</th><th class="num">Ingreso</th><th class="num">Score</th><th>Riesgo</th><th>Sugerencia</th><th></th></tr></thead>
     <tbody><% solicitudes.forEach(s => { %>
       <tr>
-        <td><%= s.id %></td><td><%= fecha(s.creado_en) %></td><td><%= s.nombre %></td><td><%= s.documento || '—' %></td>
+        <td><%= s.id %></td><td><%= fecha(s.creado_en) %></td><td><%= s.nombre %></td><td><%= s.ci || '—' %></td>
         <td class="num"><%= dinero(s.monto_cents) %></td><td><%= s.plazo %> <%= FRECUENCIAS[s.frecuencia].toLowerCase() %></td>
         <td class="num"><%= dinero(s.ingreso_mensual_cents) %></td><td class="num"><strong><%= s.score %></strong></td>
         <td><span class="etq etq-<%= s.nivel_riesgo %>"><%= s.nivel_riesgo %></span></td>

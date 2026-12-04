@@ -1,0 +1,60 @@
+<%- include('../partials/cabecera') %>
+<div class="cabecera-pagina">
+  <h1>Proyección de cobros</h1>
+  <form method="get" class="en-linea">
+    <select name="cartera" aria-label="Cartera"><option value="">Todas las carteras</option><% carteras.forEach(c => { %><option value="<%= c.id %>" <%= carteraId === c.id ? 'selected' : '' %>><%= c.nombre %><%= c.inversionista ? ' · ' + c.inversionista : '' %></option><% }) %></select>
+    <input type="month" name="desde" value="<%= desde %>" aria-label="Desde">
+    <select name="meses" aria-label="Meses"><% [6, 12, 18, 24].forEach(m => { %><option value="<%= m %>" <%= meses === m ? 'selected' : '' %>><%= m %> meses</option><% }) %></select>
+    <button class="btn btn-sm btn-sec" type="submit">Ver</button>
+  </form>
+</div>
+
+<div class="rejilla rejilla-kpi">
+  <div class="kpi"><div class="etiqueta">Esperado en el periodo</div><div class="valor"><%= dinero(tot.esperado) %></div></div>
+  <div class="kpi"><div class="etiqueta">Ya cobrado</div><div class="valor" style="color:var(--ok)"><%= dinero(tot.cobrado) %></div></div>
+  <div class="kpi"><div class="etiqueta">Para inversionistas</div><div class="valor"><%= dinero(tot.inversionista) %></div><div class="sub">capital + rendimiento</div></div>
+  <div class="kpi"><div class="etiqueta">Margen de la empresa</div><div class="valor"><%= dinero(tot.margen) %></div></div>
+</div>
+
+<div class="tarjeta">
+  <% const maxP = Math.max(1, ...filas.map(f => Math.max(f.esperado, f.cobrado))); const MESES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic']; %>
+  <div class="proy" style="--n:<%= filas.length %>;height:260px">
+    <% filas.forEach(f => { %>
+      <div class="col" title="<%= f.mes %>: esperado <%= dinero(f.esperado) %> · cobrado <%= dinero(f.cobrado) %>">
+        <span class="val"><%= f.esperado ? (f.esperado / 100000).toFixed(1) + 'k' : '' %></span>
+        <i class="int" style="height:<%= f.interes / maxP * 100 %>%"></i>
+        <i class="cap" style="height:<%= f.capital / maxP * 100 %>%"></i>
+        <% if (f.cobrado) { %><i class="cob" style="height:<%= f.cobrado / maxP * 100 %>%"></i><% } %>
+      </div>
+    <% }) %>
+  </div>
+  <div class="proy-ejes" style="--n:<%= filas.length %>"><% filas.forEach(f => { %><span><%= MESES[Number(f.mes.slice(5)) - 1] %> <%= f.mes.slice(2, 4) %></span><% }) %></div>
+  <div class="leyenda"><span style="--c:var(--marca)">Capital</span><span style="--c:#5eead4">Interés</span><span style="--c:var(--texto)">Cobrado</span></div>
+</div>
+
+<div class="tarjeta">
+  <h2>Detalle mensual</h2>
+  <div class="tabla-wrap"><table>
+    <thead><tr><th>Mes</th><th class="num">Cuotas</th><th class="num">Esperado</th><th class="num">Capital</th><th class="num">Interés</th><th class="num">Inversionista</th><th class="num">Margen</th><th class="num">Cobrado</th><th class="num">Pendiente</th></tr></thead>
+    <tbody>
+    <% filas.forEach(f => { const pasado = f.mes < hoy.slice(0, 7); %>
+      <tr class="<%= pasado && f.pendiente > 0 ? 'vencida' : '' %>">
+        <td><a href="/admin/calendario?mes=<%= f.mes %>"><%= MESES[Number(f.mes.slice(5)) - 1] %> <%= f.mes.slice(0, 4) %></a><%= f.mes === hoy.slice(0, 7) ? ' (actual)' : '' %></td>
+        <td class="num"><%= f.cuotas %></td><td class="num"><strong><%= dinero(f.esperado) %></strong></td><td class="num"><%= dinero(f.capital) %></td><td class="num"><%= dinero(f.interes) %></td>
+        <td class="num"><%= dinero(f.inversionista) %></td><td class="num"><%= dinero(f.margen) %></td><td class="num" style="color:var(--ok)"><%= f.cobrado ? dinero(f.cobrado) : '—' %></td><td class="num"><%= dinero(f.pendiente) %></td>
+      </tr>
+    <% }) %>
+    </tbody>
+    <tfoot><tr><th>Total</th><th class="num"><%= filas.reduce((t, f) => t + f.cuotas, 0) %></th><th class="num"><%= dinero(tot.esperado) %></th><th class="num"><%= dinero(tot.capital) %></th><th class="num"><%= dinero(tot.interes) %></th><th class="num"><%= dinero(tot.inversionista) %></th><th class="num"><%= dinero(tot.margen) %></th><th class="num"><%= dinero(tot.cobrado) %></th><th class="num"><%= dinero(tot.pendiente) %></th></tr></tfoot>
+  </table></div>
+  <p class="sub">Inversionista = capital de la cuota + rendimiento mensual de su cartera sobre el monto otorgado. Margen = cuota − parte del inversionista. Los créditos sin cartera quedan íntegros como margen.</p>
+</div>
+
+<div class="tarjeta">
+  <h2>Por institución (empleador)</h2>
+  <div class="tabla-wrap"><table>
+    <thead><tr><th>Institución</th><th class="num">Créditos</th><th class="num">Por cobrar</th><th class="num">Vencido</th></tr></thead>
+    <tbody><% instituciones.forEach(i => { %><tr><td><%= i.institucion %></td><td class="num"><%= i.creditos %></td><td class="num"><%= dinero(i.por_cobrar) %></td><td class="num" style="<%= i.vencido ? 'color:var(--error)' : '' %>"><%= dinero(i.vencido) %></td></tr><% }) %></tbody>
+  </table></div>
+</div>
+<%- include('../partials/pie') %>

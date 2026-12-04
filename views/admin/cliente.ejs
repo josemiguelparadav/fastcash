@@ -1,41 +1,134 @@
 <%- include('../partials/cabecera') %>
-<h1><%= c.nombre %></h1>
+<% const iniciales = c.nombre.split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(); const deuda = pendientes.reduce((t, x) => t + x.pendiente_cents, 0); const vencido = pendientes.filter(x => x.fecha_vencimiento < hoy).reduce((t, x) => t + x.pendiente_cents, 0); %>
+<div class="cabecera-pagina">
+  <div class="en-linea" style="gap:14px">
+    <div class="avatar"><%= iniciales %></div>
+    <div><h1 style="margin:0"><%= c.nombre %></h1><div class="texto-2">CI <%= c.ci || '—' %> <%= c.ci_ext || '' %><%= c.institucion ? ' · ' + c.institucion : '' %><%= c.cargo ? ' · ' + c.cargo : '' %></div></div>
+  </div>
+  <div class="acciones">
+    <a class="btn btn-sec" href="/admin/clientes/<%= c.id %>/editar">Editar datos</a>
+    <a class="btn" href="/admin/creditos/nuevo?cliente=<%= c.id %>">+ Nuevo crédito</a>
+  </div>
+</div>
+
+<div class="rejilla rejilla-kpi">
+  <div class="kpi"><div class="etiqueta">Deuda total</div><div class="valor"><%= dinero(deuda) %></div></div>
+  <div class="kpi"><div class="etiqueta">Vencido</div><div class="valor" style="<%= vencido ? 'color:var(--error)' : '' %>"><%= dinero(vencido) %></div></div>
+  <div class="kpi"><div class="etiqueta">Créditos</div><div class="valor"><%= prestamos.length %></div><div class="sub"><%= historial.prestamosPagados %> pagados · <%= historial.cuotasConAtraso %> cuotas con atraso</div></div>
+  <div class="kpi"><div class="etiqueta">Próximo cobro</div><div class="valor"><%= pendientes[0] ? fecha(pendientes[0].fecha_vencimiento) : '—' %></div><div class="sub"><%= pendientes[0] ? dinero(pendientes[0].pendiente_cents) : '' %></div></div>
+</div>
+
 <div class="rejilla rejilla-2">
-  <div class="tarjeta">
-    <h2>Datos</h2>
-    <dl class="datos">
-      <dt>CI</dt><dd><%= c.documento || '—' %></dd>
-      <dt>Teléfono</dt><dd><%= c.telefono || '—' %></dd>
-      <dt>Correo</dt><dd><%= c.email %></dd>
-      <dt>Registro</dt><dd><%= fecha(c.creado_en) %></dd>
-    </dl>
+  <div>
+    <div class="tarjeta">
+      <h2>Contacto</h2>
+      <dl class="datos">
+        <dt>Celular</dt><dd><%= c.telefono || 'Sin registrar' %></dd>
+        <dt>Correo</dt><dd><%= c.email || 'Sin registrar' %></dd>
+        <dt>Dirección</dt><dd><%= c.direccion || '—' %></dd>
+        <% if (c.ingreso_liquido_cents) { %><dt>Líquido pagable</dt><dd><%= dinero(c.ingreso_liquido_cents) %></dd><% } %>
+        <% if (c.fecha_ingreso_laboral) { %><dt>Ingreso laboral</dt><dd><%= fecha(c.fecha_ingreso_laboral) %></dd><% } %>
+        <% if (c.notas) { %><dt>Notas</dt><dd><%= c.notas %></dd><% } %>
+      </dl>
+      <%- include('../partials/contacto', { cl: c, cuota: pendientes[0] }) %>
+      <% if (!telValido(c.telefono)) { %><p class="sub" style="margin-top:8px">Agrega su celular en <a href="/admin/clientes/<%= c.id %>/editar">Editar datos</a> para habilitar WhatsApp y llamadas.</p><% } %>
+    </div>
+
+    <div class="tarjeta">
+      <h2>Cuotas por cobrar</h2>
+      <% if (!pendientes.length) { %><p class="vacio">Sin cuotas pendientes.</p><% } else { %>
+      <div class="tabla-wrap"><table>
+        <thead><tr><th>Crédito</th><th>Vence</th><th class="num">Pendiente</th><th></th></tr></thead>
+        <tbody><% pendientes.forEach(x => { const atraso = diasEntre(x.fecha_vencimiento, hoy); %>
+          <tr class="<%= atraso > 0 ? 'vencida' : '' %>">
+            <td><a href="/admin/prestamos/<%= x.prestamo_id %>">#<%= x.prestamo_id %></a> · <%= x.numero %>/<%= x.plazo %></td>
+            <td><%= fecha(x.fecha_vencimiento) %><% if (atraso > 0) { %><div class="sub" style="color:var(--error)"><%= atraso %> días</div><% } %></td>
+            <td class="num"><strong><%= dinero(x.pendiente_cents) %></strong></td>
+            <td><%- include('../partials/pagar', { cuotaId: x.id, monto: x.pendiente_cents, volver }) %></td>
+          </tr>
+        <% }) %></tbody>
+      </table></div>
+      <% } %>
+    </div>
+
+    <div class="tarjeta">
+      <h2>Créditos</h2>
+      <% if (!prestamos.length) { %><p class="vacio">Aún no tiene créditos. <a href="/admin/creditos/nuevo?cliente=<%= c.id %>">Registrar uno</a>.</p><% } else { %>
+      <div class="tabla-wrap"><table>
+        <thead><tr><th>#</th><th>Desembolso</th><th class="num">Monto</th><th class="num">Cuota</th><th>Avance</th><th class="num">Saldo</th><th>Estado</th></tr></thead>
+        <tbody><% prestamos.forEach(p => { %>
+          <tr>
+            <td><a href="/admin/prestamos/<%= p.id %>">#<%= p.id %></a><div class="sub"><%= p.descripcion || '' %></div></td>
+            <td><%= fecha(p.fecha_desembolso) %><div class="sub"><%= p.cartera || 'Sin cartera' %></div></td>
+            <td class="num"><%= dinero(p.monto_cents) %></td><td class="num"><%= dinero(p.cuota_cents) %></td>
+            <td><%= p.pagadas %>/<%= p.plazo %><div class="progreso"><i style="width:<%= Math.round(p.pagadas / p.plazo * 100) %>%"></i></div></td>
+            <td class="num"><%= dinero(p.saldo_cents) %></td>
+            <td><span class="etq etq-<%= p.estado %>"><%= p.estado === 'en_mora' ? 'En mora' : p.estado === 'pagado' ? 'Pagado' : 'Activo' %></span></td>
+          </tr>
+        <% }) %></tbody>
+      </table></div>
+      <% } %>
+    </div>
   </div>
-  <div class="tarjeta">
-    <h2>Historial</h2>
-    <dl class="datos">
-      <dt>Préstamos pagados</dt><dd><%= historial.prestamosPagados %></dd>
-      <dt>Préstamos activos</dt><dd><%= historial.prestamosActivos %></dd>
-      <dt>Cuotas con atraso</dt><dd><%= historial.cuotasConAtraso %></dd>
-      <dt>En mora</dt><dd><%= historial.tieneMoraActiva ? 'Sí' : 'No' %></dd>
-    </dl>
+
+  <div>
+    <div class="tarjeta" id="documentos">
+      <h2>Expediente digital</h2>
+      <ul class="checklist">
+        <% expediente.forEach(r => { %><li class="<%= r.ok ? 'ok' : '' %>"><%= r.nombre %></li><% }) %>
+      </ul>
+      <% if (documentos.length) { %>
+      <div class="tabla-wrap"><table>
+        <thead><tr><th>Documento</th><th>Tipo</th><th>Subido</th><th></th></tr></thead>
+        <tbody><% documentos.forEach(d => { %>
+          <tr>
+            <td class="wrap"><a href="/admin/clientes/<%= c.id %>/documentos/<%= d.id %>" target="_blank" rel="noopener"><%= d.nombre_original %></a><div class="sub"><%= (d.tamano / 1024 / 1024).toFixed(1) %> MB<%= d.nota ? ' · ' + d.nota : '' %></div></td>
+            <td><%= TIPOS_DOCUMENTO[d.tipo] || d.tipo %></td>
+            <td><%= fecha(d.creado_en) %></td>
+            <td class="en-linea">
+              <a class="btn btn-sm btn-sec" href="/admin/clientes/<%= c.id %>/documentos/<%= d.id %>?descargar=1">Descargar</a>
+              <form method="post" action="/admin/clientes/<%= c.id %>/documentos/<%= d.id %>/eliminar" onsubmit="return confirm('¿Eliminar este documento?')"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-sm btn-peligro">Eliminar</button></form>
+            </td>
+          </tr>
+        <% }) %></tbody>
+      </table></div>
+      <% } %>
+      <form method="post" action="/admin/clientes/<%= c.id %>/documentos?_csrf=<%= encodeURIComponent(csrf) %>" enctype="multipart/form-data" class="formulario" style="margin-top:12px">
+        <div class="fila">
+          <div class="campo"><label for="tipo">Tipo de documento</label><select id="tipo" name="tipo"><% Object.entries(TIPOS_DOCUMENTO).forEach(([k, v]) => { %><option value="<%= k %>"><%= v %></option><% }) %></select></div>
+          <div class="campo"><label for="prestamo_id">Crédito (opcional)</label><select id="prestamo_id" name="prestamo_id"><option value="">—</option><% prestamos.forEach(p => { %><option value="<%= p.id %>">#<%= p.id %> · <%= dinero(p.monto_cents) %></option><% }) %></select></div>
+        </div>
+        <div class="campo"><label for="archivos">Archivos (PDF o fotos, hasta 20 MB c/u)</label><input id="archivos" name="archivos" type="file" multiple accept="application/pdf,image/*" capture="environment" required></div>
+        <div class="campo"><label for="nota">Nota</label><input id="nota" name="nota" maxlength="300"></div>
+        <button class="btn" type="submit">Subir al expediente</button>
+      </form>
+    </div>
+
+    <div class="tarjeta" id="gestiones">
+      <h2>Seguimiento de cobranza</h2>
+      <form method="post" action="/admin/gestiones" class="formulario">
+        <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="cliente_id" value="<%= c.id %>"><input type="hidden" name="volver" value="<%= volver %>#gestiones">
+        <% if (pendientes[0]) { %><input type="hidden" name="prestamo_id" value="<%= pendientes[0].prestamo_id %>"><input type="hidden" name="cuota_id" value="<%= pendientes[0].id %>"><% } %>
+        <div class="fila">
+          <div class="campo"><label for="g_tipo">Tipo</label><select id="g_tipo" name="tipo"><% Object.entries(TIPOS_GESTION).forEach(([k, v]) => { %><option value="<%= k %>" <%= k === 'nota' ? 'selected' : '' %>><%= v %></option><% }) %></select></div>
+          <div class="campo"><label for="g_fecha">Fecha promesa / recordatorio</label><input id="g_fecha" name="fecha_promesa" type="date"></div>
+          <div class="campo"><label for="g_monto">Monto prometido</label><input id="g_monto" name="monto_promesa" type="number" step="0.01" min="0"></div>
+        </div>
+        <div class="campo"><label for="g_nota">Nota</label><textarea id="g_nota" name="nota" rows="2" maxlength="1000" placeholder="Ej.: dice que paga el lunes cuando le depositen el sueldo"></textarea></div>
+        <button class="btn btn-sm" type="submit">Registrar</button>
+      </form>
+      <% if (!gestiones.length) { %><p class="vacio">Sin gestiones registradas.</p><% } else { %>
+      <ol class="linea-tiempo">
+        <% gestiones.forEach(g => { %>
+          <li class="g-<%= g.tipo %>">
+            <div><strong><%= TIPOS_GESTION[g.tipo] || g.tipo %></strong> <span class="sub"><%= fecha(g.creado_en) %><%= g.usuario ? ' · ' + g.usuario : '' %></span></div>
+            <% if (g.fecha_promesa) { %><div class="sub">Para el <%= fecha(g.fecha_promesa) %><%= g.monto_promesa_cents ? ' · ' + dinero(g.monto_promesa_cents) : '' %></div><% } %>
+            <% if (g.nota) { %><div class="wrap"><%= g.nota %></div><% } %>
+          </li>
+        <% }) %>
+      </ol>
+      <% } %>
+    </div>
   </div>
-</div>
-<div class="tarjeta">
-  <h2>Préstamos</h2>
-  <% if (!prestamos.length) { %><p class="vacio">Sin préstamos.</p><% } else { %>
-  <div class="tabla-wrap"><table>
-    <thead><tr><th>#</th><th>Desembolso</th><th class="num">Monto</th><th class="num">Saldo</th><th>Estado</th></tr></thead>
-    <tbody><% prestamos.forEach(p => { %><tr><td><a href="/admin/prestamos/<%= p.id %>">#<%= p.id %></a></td><td><%= fecha(p.fecha_desembolso) %></td><td class="num"><%= dinero(p.monto_cents) %></td><td class="num"><%= dinero(p.saldo_cents) %></td><td><span class="etq etq-<%= p.estado %>"><%= { activo: 'Al día', en_mora: 'En mora', pagado: 'Pagado' }[p.estado] %></span></td></tr><% }) %></tbody>
-  </table></div>
-  <% } %>
-</div>
-<div class="tarjeta">
-  <h2>Solicitudes</h2>
-  <% if (!solicitudes.length) { %><p class="vacio">Sin solicitudes.</p><% } else { %>
-  <div class="tabla-wrap"><table>
-    <thead><tr><th>#</th><th>Fecha</th><th class="num">Monto</th><th class="num">Score</th><th>Estado</th></tr></thead>
-    <tbody><% solicitudes.forEach(s => { %><tr><td><a href="/admin/solicitudes/<%= s.id %>">#<%= s.id %></a></td><td><%= fecha(s.creado_en) %></td><td class="num"><%= dinero(s.monto_cents) %></td><td class="num"><%= s.score %></td><td><span class="etq etq-<%= s.estado %>"><%= s.estado %></span></td></tr><% }) %></tbody>
-  </table></div>
-  <% } %>
 </div>
 <%- include('../partials/pie') %>

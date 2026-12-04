@@ -7,6 +7,7 @@ const { leerConfig } = require('./db');
 const { ETIQUETAS_FRECUENCIA } = require('./lib/amortizacion');
 const { TIPOS_EMPLEO } = require('./lib/scoring');
 const fechas = require('./lib/fechas');
+const contacto = require('./lib/contacto');
 
 function crearApp({ db, secreto = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex') }) {
   const app = express();
@@ -62,6 +63,23 @@ function crearApp({ db, secreto = process.env.SESSION_SECRET || crypto.randomByt
       const [a, m, d] = String(f).slice(0, 10).split('-');
       return `${d}/${m}/${a}`;
     };
+    // Mensaje de cobro listo para WhatsApp/correo, según la cuota esté por vencer o vencida.
+    res.locals.mensajeCobro = (cl, cuota) => {
+      const empresa = config.razon_social || config.nombre_empresa;
+      const nombre = String(cl.nombre || '').split(' ')[0];
+      if (!cuota) return `Hola ${nombre}, le saluda ${empresa}.`;
+      const dias = fechas.diasEntre(cuota.fecha_vencimiento, res.locals.hoyStr);
+      const pendiente = cuota.monto_cents - cuota.pagado_cents + cuota.mora_cents - cuota.mora_pagada_cents;
+      return contacto.rellenar(dias > 0 ? config.plantilla_mora : config.plantilla_recordatorio, {
+        nombre, empresa, cuota: cuota.plazo ? `${cuota.numero}/${cuota.plazo}` : cuota.numero,
+        monto: res.locals.dinero(pendiente), fecha: res.locals.fecha(cuota.fecha_vencimiento), dias,
+      });
+    };
+    res.locals.telValido = (t) => Boolean(contacto.telefonoInternacional(t, config.codigo_pais));
+    res.locals.correoValido = (e) => Boolean(contacto.enlaceCorreo(e));
+    res.locals.diasEntre = fechas.diasEntre;
+    res.locals.tasaTxt = (p) => `${Number(p.tasa)}% ${p.sistema === 'plano' ? 'mensual' : 'anual'}`;
+    res.locals.METODOS_PAGO = { efectivo: 'Efectivo', transferencia: 'Transferencia', qr: 'QR', debito_automatico: 'Débito automático', descuento_planilla: 'Descuento por planilla' };
     res.locals.FRECUENCIAS = ETIQUETAS_FRECUENCIA;
     res.locals.TIPOS_EMPLEO = TIPOS_EMPLEO;
     next();
@@ -70,7 +88,8 @@ function crearApp({ db, secreto = process.env.SESSION_SECRET || crypto.randomByt
   // Protección CSRF: token por sesión en todos los formularios POST.
   app.use((req, res, next) => {
     if (req.method === 'POST') {
-      const enviado = String(req.body?._csrf || '');
+      // Los formularios con archivos (multipart) envían el token en la URL.
+      const enviado = String(req.body?._csrf || req.query._csrf || '');
       const esperado = req.session.csrf;
       const ok = enviado.length === esperado.length && crypto.timingSafeEqual(Buffer.from(enviado), Buffer.from(esperado));
       if (!ok) return res.status(403).render('error', { titulo: 'Sesión expirada', mensaje: 'El formulario expiró. Vuelve a intentarlo.' });
@@ -80,7 +99,7 @@ function crearApp({ db, secreto = process.env.SESSION_SECRET || crypto.randomByt
 
   app.use('/', require('./routes/publico'));
   app.use('/mi-cuenta', require('./routes/cliente'));
-  app.use('/admin', require('./routes/admin'));
+  app.use('/admin', require('./routes/admin/index'));
 
   app.use((req, res) => res.status(404).render('error', { titulo: 'Página no encontrada', mensaje: 'La página que buscas no existe.' }));
   // eslint-disable-next-line no-unused-vars

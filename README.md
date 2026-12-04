@@ -28,27 +28,43 @@ Aplicación web para gestionar préstamos rápidos: solicitudes en línea, evalu
 - Alertas de rechazo automático: cuota mayor al ingreso disponible, sin empleo, préstamo en mora, 2 o más préstamos activos.
 
 **Plan de pagos**
-- Sistema francés (cuota fija). La última cuota se ajusta para que el saldo cierre en cero.
-- Interés moratorio diario sobre la cuota vencida.
-- Cada pago cubre primero la mora y luego las cuotas más antiguas. Se aceptan pagos parciales y adelantados.
+- **Interés plano mensual sobre el capital** (sistema por defecto): cuota = monto / n + tasa × monto. Ej.: Bs 4.000 en 4 meses al 10 % → cuota Bs 1.400.
+- También cuota fija (francés), configurable por crédito.
+- Cobro el día 1 de cada mes (configurable), desde el mes siguiente a la entrega.
+- Mora diaria opcional (por defecto 0). Cada pago cubre primero la mora y luego las cuotas más antiguas.
 
 **Panel de administración**
-- Indicadores: solicitudes pendientes, cartera vigente y vencida, desembolsado, cobrado en el mes, préstamos en mora.
-- Revisión de solicitudes con el detalle del score. Aprobación con monto, tasa y fecha de desembolso editables, o rechazo con motivo.
-- Préstamos: cronograma, registro de pagos (efectivo, transferencia, QR, tarjeta) e historial.
-- Clientes: búsqueda y ficha con historial.
-- Configuración: tasas, mora, montos y plazos límite, nombre y moneda.
+- **Panel**: capital colocado, por recuperar, por cobrar, vencido, avance de la cobranza del mes, antigüedad de la cartera, gráfico de los próximos 6 meses, cuotas vencidas y próximas, todo con botones de contacto y de pago.
+- **Cobranza (CRM)**: listas de vencidas, hoy, próximos 7 días, el mes y promesas de pago. Botones de **WhatsApp** (mensaje de cobro ya escrito), **Llamar** y **Correo**. Cada contacto queda registrado en el historial del cliente. También se registran llamadas, visitas, notas y promesas de pago.
+- **Calendario de cobros**: vista mensual. Al tocar un día se ven los clientes a cobrar, con contacto y pago. Exportación `.ics` para Google Calendar o el teléfono, con alarma un día antes.
+- **Botón "Pagar"** en cada cuota: registra el pago de esa cuota y de las anteriores pendientes (efectivo, transferencia, QR, débito automático, descuento por planilla). También permite pagos parciales.
+- **Clientes**: ficha con contacto, datos laborales (institución, cargo, líquido pagable), créditos, cuotas, seguimiento y **expediente digital**: subida de PDF y fotos, más un checklist de requisitos (CI, boleta de pago, factura de luz, Infocenter, recibo firmado).
+- **Créditos**: alta directa con vista previa del plan, cronograma, parte del inversionista por cuota y **recibo con plan de pagos imprimible**.
+- **Proyección**: cobros esperados por mes (capital, interés, parte del inversionista, margen, cobrado, pendiente), con filtro por cartera y un resumen por institución.
+- **Carteras / inversionistas**: colocado, por cobrar, cobrado y lo que corresponde pagar al inversionista cada mes (capital de la cuota + rendimiento mensual sobre el monto).
+- Solicitudes en línea con score, y configuración de tasas, día de cobro, código de país y plantillas de mensajes.
 
 ## Instalación
 
 ```bash
 npm install
-npm run seed     # opcional: datos de demostración
+npm run seed     # opcional: datos de demostración ficticios
 npm start        # http://localhost:3000
 ```
 
+### Importar la cartera real
+
+Los datos reales **no se guardan en el repositorio**. Las carpetas `datos/` (archivo de importación y PDFs) y `data/` (base de datos y documentos subidos) están en `.gitignore`.
+
+```bash
+npm run importar                      # lee datos/cartera.json
+npm run importar -- otra/ruta.json    # u otro archivo
+```
+
+El formato está documentado al inicio de `scripts/importar.js`. La importación es idempotente: si se repite, los clientes ya existentes se omiten.
+
 Administrador inicial: `admin@fastcash.local` / `admin123`. Puedes cambiarlo con las variables de entorno antes del primer inicio.
-Clientes de demostración: `maria@demo.com`, `carlos@demo.com`, `lucia@demo.com`, `jorge@demo.com` / `cliente123`.
+Portal de cliente de demostración: `cliente@demo.com` / `cliente123`.
 
 ### Variables de entorno
 
@@ -56,6 +72,7 @@ Clientes de demostración: `maria@demo.com`, `carlos@demo.com`, `lucia@demo.com`
 |---|---|---|
 | `PORT` | Puerto HTTP | `3000` |
 | `DB_PATH` | Archivo SQLite | `data/fastcash.db` |
+| `DOCS_PATH` | Carpeta de documentos del expediente | `data/documentos` |
 | `SESSION_SECRET` | Secreto de sesión (**obligatorio en producción**) | aleatorio |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Administrador inicial | ver arriba |
 | `COOKIE_SECURE=1` | Cookies solo por HTTPS | — |

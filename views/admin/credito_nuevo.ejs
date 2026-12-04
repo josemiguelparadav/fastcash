@@ -1,0 +1,69 @@
+<%- include('../partials/cabecera') %>
+<h1>Nuevo crédito</h1>
+<%- include('../partials/errores') %>
+<% if (!clientes.length) { %><div class="aviso">Primero <a href="/admin/clientes/nuevo">registra al cliente</a>.</div><% } %>
+<div class="rejilla rejilla-2">
+<form method="post" action="/admin/creditos" class="formulario tarjeta" id="form-credito">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <div class="campo"><label for="cliente_id">Cliente *</label>
+    <select id="cliente_id" name="cliente_id" required><option value="">Selecciona…</option><% clientes.forEach(c => { %><option value="<%= c.id %>" <%= String(datos.cliente_id) === String(c.id) ? 'selected' : '' %>><%= c.nombre %> · CI <%= c.ci %><%= c.institucion ? ' · ' + c.institucion : '' %></option><% }) %></select>
+  </div>
+  <div class="fila">
+    <div class="campo"><label for="monto">Monto (<%= config.moneda %>) *</label><input id="monto" name="monto" type="number" step="0.01" min="1" required value="<%= datos.monto || '' %>"></div>
+    <div class="campo"><label for="plazo">N° de cuotas *</label><input id="plazo" name="plazo" type="number" min="1" max="120" required value="<%= datos.plazo %>"></div>
+    <div class="campo"><label for="frecuencia">Frecuencia</label><select id="frecuencia" name="frecuencia"><% Object.entries(FRECUENCIAS).forEach(([k, v]) => { %><option value="<%= k %>" <%= datos.frecuencia === k ? 'selected' : '' %>><%= v %></option><% }) %></select></div>
+  </div>
+  <div class="fila">
+    <div class="campo"><label for="sistema">Sistema</label><select id="sistema" name="sistema"><option value="plano" <%= datos.sistema === 'plano' ? 'selected' : '' %>>Interés plano mensual sobre capital</option><option value="frances" <%= datos.sistema === 'frances' ? 'selected' : '' %>>Cuota fija (francés, tasa anual)</option></select></div>
+    <div class="campo"><label for="tasa" id="tasa-lbl">Tasa (%)</label><input id="tasa" name="tasa" type="number" step="0.01" min="0" max="300" required value="<%= datos.tasa %>"></div>
+  </div>
+  <div class="fila">
+    <div class="campo"><label for="fecha_desembolso">Fecha de entrega</label><input id="fecha_desembolso" name="fecha_desembolso" type="date" required value="<%= datos.fecha_desembolso %>"></div>
+    <div class="campo"><label for="fecha_primera_cuota">Primera cuota</label><input id="fecha_primera_cuota" name="fecha_primera_cuota" type="date" value="<%= datos.fecha_primera_cuota %>"><span class="ayuda">Por defecto, día <%= config.dia_pago %> del mes siguiente</span></div>
+  </div>
+  <div class="fila">
+    <div class="campo"><label for="cartera_id">Cartera (inversionista)</label><select id="cartera_id" name="cartera_id"><option value="">Sin cartera</option><% carteras.forEach(c => { %><option value="<%= c.id %>" <%= String(datos.cartera_id) === String(c.id) ? 'selected' : '' %>><%= c.nombre %><%= c.inversionista ? ' · ' + c.inversionista : '' %></option><% }) %></select></div>
+    <div class="campo"><label for="numero_recibo">N° de recibo</label><input id="numero_recibo" name="numero_recibo" maxlength="30" value="<%= datos.numero_recibo || '' %>"></div>
+  </div>
+  <div class="campo"><label for="descripcion">Descripción</label><input id="descripcion" name="descripcion" maxlength="200" value="<%= datos.descripcion || '' %>"></div>
+  <button class="btn" type="submit">Registrar crédito</button>
+</form>
+<div class="tarjeta" id="vista-previa">
+  <h2>Plan de pagos</h2>
+  <p class="vacio" id="pp-vacio">Completa monto, cuotas y fechas para ver el plan.</p>
+  <div id="pp" hidden>
+    <p>Cuota <strong id="pp-cuota"></strong> · total <strong id="pp-total"></strong> · interés <span id="pp-int"></span></p>
+    <div class="tabla-wrap"><table><thead><tr><th>#</th><th>Vence</th><th class="num">Cuota</th></tr></thead><tbody id="pp-filas"></tbody></table></div>
+  </div>
+</div>
+</div>
+<script>
+(function () {
+  var f = document.getElementById('form-credito'); var mon = <%- JSON.stringify(config.moneda).replace(/</g, '\\u003c') %>;
+  var fmt = new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function d(c) { return mon + ' ' + fmt.format(c / 100); }
+  function fe(s) { var p = s.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+  function lbl() { document.getElementById('tasa-lbl').textContent = f.sistema.value === 'plano' ? 'Tasa mensual (%)' : 'Tasa anual (%)'; }
+  var t;
+  function sim() {
+    lbl(); clearTimeout(t);
+    t = setTimeout(function () {
+      var q = new URLSearchParams({ monto: f.monto.value, plazo: f.plazo.value, tasa: f.tasa.value, sistema: f.sistema.value, frecuencia: f.frecuencia.value, fecha_primera_cuota: f.fecha_primera_cuota.value });
+      fetch('/admin/creditos/simular?' + q).then(function (r) { return r.json(); }).then(function (r) {
+        document.getElementById('pp').hidden = !r.ok; document.getElementById('pp-vacio').hidden = r.ok;
+        if (!r.ok) return;
+        document.getElementById('pp-cuota').textContent = d(r.cuota); document.getElementById('pp-total').textContent = d(r.total); document.getElementById('pp-int').textContent = d(r.interes);
+        var tb = document.getElementById('pp-filas'); tb.textContent = '';
+        r.plan.forEach(function (c) { var tr = document.createElement('tr'); [String(c.n), fe(c.f), d(c.m)].forEach(function (v, i) { var td = document.createElement('td'); td.textContent = v; if (i === 2) td.className = 'num'; tr.appendChild(td); }); tb.appendChild(tr); });
+      }).catch(function () {});
+    }, 250);
+  }
+  f.fecha_desembolso.addEventListener('change', function () {
+    if (!f.fecha_desembolso.value || f.frecuencia.value !== 'mensual') return;
+    var p = f.fecha_desembolso.value.split('-').map(Number); var y = p[0], m = p[1] + 1; if (m > 12) { m = 1; y++; }
+    f.fecha_primera_cuota.value = y + '-' + String(m).padStart(2, '0') + '-' + String(<%= Number(config.dia_pago) %>).padStart(2, '0'); sim();
+  });
+  f.addEventListener('input', sim); f.addEventListener('change', sim); sim();
+})();
+</script>
+<%- include('../partials/pie') %>

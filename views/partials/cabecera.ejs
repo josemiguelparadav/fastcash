@@ -18,10 +18,14 @@
         <a href="/registro" class="btn" style="color:#fff">Crear cuenta</a>
       <% } else if (usuario.rol === 'admin') { %>
         <a href="/admin" class="<%= act('/admin', true) %>">Panel</a>
-        <a href="/admin/solicitudes" class="<%= act('/admin/solicitudes') %>">Solicitudes</a>
-        <a href="/admin/prestamos" class="<%= act('/admin/prestamos') %>">Préstamos</a>
+        <a href="/admin/cobranza" class="<%= act('/admin/cobranza') %>">Cobranza</a>
+        <a href="/admin/calendario" class="<%= act('/admin/calendario') %>">Calendario</a>
         <a href="/admin/clientes" class="<%= act('/admin/clientes') %>">Clientes</a>
-        <a href="/admin/configuracion" class="<%= act('/admin/configuracion') %>">Configuración</a>
+        <a href="/admin/prestamos" class="<%= act('/admin/prestamos') || act('/admin/creditos') %>">Créditos</a>
+        <a href="/admin/proyeccion" class="<%= act('/admin/proyeccion') %>">Proyección</a>
+        <a href="/admin/carteras" class="<%= act('/admin/carteras') %>">Carteras</a>
+        <a href="/admin/solicitudes" class="<%= act('/admin/solicitudes') %>">Solicitudes</a>
+        <a href="/admin/configuracion" class="<%= act('/admin/configuracion') %>">Ajustes</a>
       <% } else { %>
         <a href="/mi-cuenta" class="<%= ruta !== '/mi-cuenta/solicitar' ? act('/mi-cuenta') : '' %>">Mi cuenta</a>
         <a href="/mi-cuenta/solicitar" class="<%= act('/mi-cuenta/solicitar') %>">Solicitar préstamo</a>

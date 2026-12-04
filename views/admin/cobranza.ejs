@@ -1,0 +1,46 @@
+<%- include('../partials/cabecera') %>
+<div class="cabecera-pagina">
+  <h1>Cobranza</h1>
+  <a class="btn btn-sec" href="/admin/calendario.ics">Descargar recordatorios (.ics)</a>
+</div>
+<nav class="pestanas">
+  <% Object.entries(VISTAS).forEach(([k, v]) => { %>
+    <a href="/admin/cobranza?vista=<%= k %>" class="<%= vista === k ? 'activo' : '' %>"><%= v %><%= conteos[k] !== undefined ? ' (' + conteos[k] + ')' : '' %></a>
+  <% }) %>
+</nav>
+<p class="texto-2"><%= filas.length %> <%= vista === 'vencidas' ? 'créditos con atraso' : 'cuotas' %> · total <strong><%= dinero(total) %></strong>. El botón de WhatsApp abre el mensaje ya escrito y queda registrado en el historial del cliente.</p>
+
+<% if (!filas.length) { %>
+  <div class="tarjeta"><p class="vacio">Nada pendiente en esta vista.</p></div>
+<% } else { %>
+<div class="tarjeta">
+  <div class="tabla-wrap"><table>
+    <thead><tr><th>Cliente</th><th>Cuota</th><th>Vence</th><th class="num"><%= vista === 'vencidas' ? 'Vencido' : 'Monto' %></th><th>Seguimiento</th><th>Contactar</th><th>Cobrar</th></tr></thead>
+    <tbody>
+    <% filas.forEach(f => { const atraso = diasEntre(f.fecha_vencimiento, hoy); %>
+      <tr class="<%= atraso > 0 ? 'vencida' : '' %>">
+        <td><a href="/admin/clientes/<%= f.cliente_id %>"><strong><%= f.nombre %></strong></a><div class="sub"><%= f.institucion || '' %><%= f.telefono ? ' · ' + f.telefono : '' %></div></td>
+        <td><a href="/admin/prestamos/<%= f.prestamo_id %>"><%= f.numero %>/<%= f.plazo %></a><% if (f.cuotas_vencidas > 1) { %><div class="sub"><%= f.cuotas_vencidas %> vencidas</div><% } %></td>
+        <td><%= fecha(f.fecha_vencimiento) %><% if (atraso > 0) { %><div class="sub" style="color:var(--error)"><%= atraso %> días de atraso</div><% } else if (atraso === 0) { %><div class="sub">hoy</div><% } else { %><div class="sub">en <%= -atraso %> días</div><% } %></td>
+        <td class="num"><strong><%= dinero(f.vencido_cents ?? f.pendiente_cents) %></strong></td>
+        <td class="wrap"><% if (f.promesa) { %><span class="etq etq-pendiente">Promesa <%= fecha(f.promesa) %></span><% } %><div class="sub"><%= f.ultima_gestion ? 'Último contacto ' + fecha(f.ultima_gestion) : 'Sin contacto' %></div></td>
+        <td><%- include('../partials/contacto', { cl: { id: f.cliente_id, telefono: f.telefono, email: f.email }, cuota: f, compacto: true }) %></td>
+        <td><%- include('../partials/pagar', { cuotaId: f.id, monto: f.pendiente_cents, volver }) %>
+          <details class="plegable" style="margin-top:6px"><summary class="sub">Registrar gestión</summary>
+            <form method="post" action="/admin/gestiones" class="formulario" style="margin-top:6px;min-width:240px">
+              <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="volver" value="<%= volver %>">
+              <input type="hidden" name="cliente_id" value="<%= f.cliente_id %>"><input type="hidden" name="prestamo_id" value="<%= f.prestamo_id %>"><input type="hidden" name="cuota_id" value="<%= f.id %>">
+              <select name="tipo"><option value="llamada">Llamada</option><option value="promesa">Promesa de pago</option><option value="whatsapp">WhatsApp</option><option value="visita">Visita</option><option value="nota">Nota</option></select>
+              <input name="fecha_promesa" type="date" aria-label="Fecha de promesa" style="margin-top:4px">
+              <input name="nota" placeholder="Qué dijo el cliente" style="margin-top:4px" maxlength="1000">
+              <button class="btn btn-sm" type="submit" style="margin-top:4px">Guardar</button>
+            </form>
+          </details>
+        </td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table></div>
+</div>
+<% } %>
+<%- include('../partials/pie') %>

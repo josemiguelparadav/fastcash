@@ -28,6 +28,10 @@ function cliente(base) {
     get: (r) => pedir('GET', r),
     post: async (r, form, desde) => pedir('POST', r, { ...form, _csrf: await csrf(desde || r) }),
     postSinToken: (r, form) => pedir('POST', r, form),
+    subir: async (r, fd) => {
+      const res = await fetch(base + r, { method: 'POST', redirect: 'manual', headers: { cookie }, body: fd });
+      return { status: res.status, location: res.headers.get('location'), html: await res.text() };
+    },
   };
 }
 
@@ -70,10 +74,10 @@ test('flujo web completo', async (t) => {
   // Admin aprueba
   const adm = cliente(base);
   assert.equal((await adm.post('/login', { email: 'admin@test.com', password: 'admin12345' })).location, '/admin');
-  assert.match((await adm.get('/admin')).html, /Solicitudes pendientes/);
+  assert.match((await adm.get('/admin')).html, /Por cobrar/);
   const det = await adm.get(`/admin/solicitudes/${solId}`);
   assert.match(det.html, /Evaluación de crédito/);
-  const apr = await adm.post(`/admin/solicitudes/${solId}/aprobar`, { tasa_anual: '36', monto: '3000', fecha_desembolso: '2026-01-05' }, `/admin/solicitudes/${solId}`);
+  const apr = await adm.post(`/admin/solicitudes/${solId}/aprobar`, { tasa: '10', monto: '3000', fecha_desembolso: '2026-01-05' }, `/admin/solicitudes/${solId}`);
   assert.equal(apr.status, 302);
   const prestamoUrl = apr.location;
   assert.match(prestamoUrl, /^\/admin\/prestamos\/\d+$/);
@@ -89,4 +93,92 @@ test('flujo web completo', async (t) => {
   const otro = cliente(base);
   await otro.post('/registro', { nombre: 'Otro Cliente', email: 'otro@test.com', documento: '7654321', telefono: '71111111', password: 'secreta123', password2: 'secreta123' });
   assert.equal((await otro.get(`/mi-cuenta/prestamos/${prestamoId}`)).status, 404);
+
+  // Registrarse con un CI que ya tiene ficha no da acceso a esa ficha
+  const intruso = cliente(base);
+  const dup = await intruso.post('/registro', { nombre: 'Intruso', email: 'intruso@test.com', documento: '1234567', telefono: '72222222', password: 'secreta123', password2: 'secreta123' });
+  assert.equal(dup.status, 400);
+  assert.match(dup.html, /ya está registrado/);
+});
+
+test('panel admin: cliente, crédito directo, cobranza, calendario, pago rápido, documentos', async (t) => {
+  const os = require('node:os');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  process.env.DOCS_PATH = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-docs-'));
+  t.after(() => fs.rmSync(process.env.DOCS_PATH, { recursive: true, force: true }));
+  const fechas = require('../src/lib/fechas');
+  const db = abrir(':memory:');
+  crearUsuario(db, { nombre: 'Admin', email: 'admin@test.com', password: 'admin12345', rol: 'admin' });
+  const server = crearApp({ db, secreto: 'test' }).listen(0);
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const adm = cliente(base);
+  await adm.post('/login', { email: 'admin@test.com', password: 'admin12345' });
+
+  const cl = await adm.post('/admin/clientes', { nombre: 'Beatriz Prueba', ci: '5550001', telefono: '70012345', email: 'bea@test.com', institucion: 'UAGRM' }, '/admin/clientes/nuevo');
+  assert.equal(cl.status, 302);
+  const clienteUrl = cl.location;
+  const clienteId = clienteUrl.split('/').pop();
+  assert.equal((await adm.post('/admin/clientes', { nombre: 'Duplicado', ci: '5550001' }, '/admin/clientes/nuevo')).status, 400);
+
+  db.prepare("INSERT INTO carteras (nombre, inversionista, rendimiento_mensual) VALUES ('Cartera 2', 'Inv', 5)").run();
+  const hace40 = fechas.sumarDias(fechas.hoy(), -40);
+  const cr = await adm.post('/admin/creditos', { cliente_id: clienteId, cartera_id: '1', sistema: 'plano', tasa: '10', monto: '4000', plazo: '4', frecuencia: 'mensual', fecha_desembolso: hace40, descripcion: 'Artículos' }, '/admin/creditos/nuevo');
+  assert.equal(cr.status, 302);
+  const credito = await adm.get(cr.location);
+  assert.match(credito.html, /Bs\s?1\.400,00/);
+  assert.match((await adm.get(`${cr.location}/recibo`)).html, /Recibo de crédito/);
+
+  const sim = JSON.parse((await adm.get('/admin/creditos/simular?monto=10000&plazo=5&tasa=10&sistema=plano&frecuencia=mensual&fecha_primera_cuota=2026-11-01')).html);
+  assert.equal(sim.cuota, 300_000);
+
+  // Cobranza: la primera cuota está vencida
+  const cob = await adm.get('/admin/cobranza');
+  assert.match(cob.html, /Beatriz Prueba/);
+  assert.match(cob.html, /canal=whatsapp/);
+  // Contactar por WhatsApp redirige a wa.me con el mensaje y deja registro
+  const cuotaId = db.prepare('SELECT id FROM cuotas ORDER BY numero LIMIT 1').get().id;
+  const wa = await adm.get(`/admin/contactar?canal=whatsapp&cliente=${clienteId}&cuota=${cuotaId}`);
+  assert.equal(wa.status, 302);
+  assert.match(wa.location, /^https:\/\/wa\.me\/59170012345\?text=/);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM gestiones WHERE tipo = 'whatsapp'").get().n, 1);
+
+  // Calendario e .ics
+  const venc = db.prepare('SELECT fecha_vencimiento FROM cuotas WHERE id = ?').get(cuotaId).fecha_vencimiento;
+  assert.match((await adm.get(`/admin/calendario?mes=${venc.slice(0, 7)}&dia=${venc}`)).html, /Beatriz Prueba/);
+  assert.match((await adm.get('/admin/calendario.ics')).html, /BEGIN:VCALENDAR[\s\S]*TRIGGER:-P1D/);
+
+  // Pago rápido
+  const pg = await adm.post(`/admin/cuotas/${cuotaId}/pagar`, { metodo: 'qr', volver: '/admin/cobranza' }, '/admin/cobranza');
+  assert.equal(pg.location, '/admin/cobranza');
+  assert.equal(db.prepare('SELECT estado FROM cuotas WHERE id = ?').get(cuotaId).estado, 'pagada');
+  assert.equal((await adm.post(`/admin/cuotas/${cuotaId}/pagar`, { volver: 'https://malo.com' }, '/admin/cobranza')).location, cr.location);
+
+  // Gestión / promesa
+  await adm.post('/admin/gestiones', { cliente_id: clienteId, tipo: 'promesa', fecha_promesa: fechas.hoy(), nota: 'Paga el lunes' }, clienteUrl);
+  assert.match((await adm.get(clienteUrl)).html, /Paga el lunes/);
+
+  // Subir documento (multipart) y descargarlo
+  const ficha = await adm.get(clienteUrl);
+  const token = ficha.html.match(/name="_csrf" value="([^"]+)"/)[1];
+  const fd = new FormData();
+  fd.append('tipo', 'ci_anverso');
+  fd.append('archivos', new Blob(['%PDF-1.4 prueba'], { type: 'application/pdf' }), 'ci.pdf');
+  const subida = await adm.subir(`${clienteUrl}/documentos?_csrf=${encodeURIComponent(token)}`, fd);
+  assert.equal(subida.status, 302);
+  const doc = db.prepare('SELECT * FROM documentos').get();
+  assert.equal(doc.nombre_original, 'ci.pdf');
+  const bajada = await adm.get(`${clienteUrl}/documentos/${doc.id}`);
+  assert.equal(bajada.html, '%PDF-1.4 prueba');
+  assert.equal((await adm.get(`/admin/clientes/999/documentos/${doc.id}`)).status, 404);
+  const rechazo = new FormData();
+  rechazo.append('tipo', 'otro');
+  rechazo.append('archivos', new Blob(['MZ'], { type: 'application/x-msdownload' }), 'virus.exe');
+  await adm.subir(`${clienteUrl}/documentos?_csrf=${encodeURIComponent(token)}`, rechazo);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM documentos').get().n, 1);
+
+  for (const r of ['/admin', '/admin/proyeccion', '/admin/carteras', '/admin/prestamos', '/admin/clientes', '/admin/configuracion', '/admin/solicitudes', '/admin/cobranza?vista=promesas']) {
+    assert.equal((await adm.get(r)).status, 200, r);
+  }
 });

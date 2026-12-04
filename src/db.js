@@ -5,16 +5,33 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { DatabaseSync } = require('node:sqlite');
 
+const VERSION_ESQUEMA = 2;
+
 const CONFIG_POR_DEFECTO = {
   nombre_empresa: 'FastCash',
+  razon_social: '',   // aparece en recibos y recordatorios
   moneda: 'Bs',
-  tasa_base_anual: '36',          // % anual para clientes de riesgo bajo
-  recargo_riesgo_medio: '12',     // puntos porcentuales adicionales
-  tasa_mora_diaria: '0.1',        // % diario sobre la cuota vencida
+  sistema: 'plano',               // 'plano' (interés mensual fijo sobre el capital) o 'frances'
+  tasa_mensual: '10',             // % mensual (sistema plano)
+  tasa_base_anual: '36',          // % anual (sistema francés)
+  recargo_riesgo_medio: '12',     // puntos porcentuales adicionales sobre la tasa base
+  rendimiento_inversionista: '5', // % mensual sobre el capital que se paga al fondeador
+  tasa_mora_diaria: '0',          // % diario sobre la cuota vencida (0 = sin recargo)
+  dia_pago: '1',                  // día del mes en que vencen las cuotas
   monto_minimo: '500',
   monto_maximo: '50000',
-  plazo_maximo_meses: '24',
+  plazo_maximo_meses: '12',
+  codigo_pais: '591',
+  plantilla_recordatorio:
+    'Hola {nombre}, le saluda {empresa}. Le recordamos que su cuota {cuota} de {monto} vence el {fecha}. ¡Gracias por su puntualidad!',
+  plantilla_mora:
+    'Hola {nombre}, le saluda {empresa}. Su cuota {cuota} de {monto} venció el {fecha} ({dias} días de atraso). Por favor regularice su pago. ¡Gracias!',
 };
+
+const CLAVES_NUMERICAS = [
+  'tasa_mensual', 'tasa_base_anual', 'recargo_riesgo_medio', 'rendimiento_inversionista',
+  'tasa_mora_diaria', 'dia_pago', 'monto_minimo', 'monto_maximo', 'plazo_maximo_meses',
+];
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS usuarios (
@@ -23,14 +40,44 @@ CREATE TABLE IF NOT EXISTS usuarios (
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   rol TEXT NOT NULL DEFAULT 'cliente' CHECK (rol IN ('cliente','admin')),
-  documento TEXT,
+  creado_en TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Ficha del cliente (puede o no tener usuario para el portal).
+CREATE TABLE IF NOT EXISTS clientes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  usuario_id INTEGER UNIQUE REFERENCES usuarios(id),
+  nombre TEXT NOT NULL,
+  ci TEXT,
+  ci_ext TEXT,
   telefono TEXT,
+  email TEXT,
+  direccion TEXT,
+  institucion TEXT,
+  cargo TEXT,
+  ingreso_liquido_cents INTEGER,
+  fecha_ingreso_laboral TEXT,
+  fecha_nacimiento TEXT,
+  estado_civil TEXT,
+  ocupacion TEXT,
+  notas TEXT,
+  creado_en TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Carteras de fondeo: cada una pertenece a un inversionista.
+CREATE TABLE IF NOT EXISTS carteras (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  nombre TEXT NOT NULL,
+  inversionista TEXT,
+  rendimiento_mensual REAL NOT NULL DEFAULT 5,
+  notas TEXT,
+  activa INTEGER NOT NULL DEFAULT 1,
   creado_en TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 CREATE TABLE IF NOT EXISTS solicitudes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
+  cliente_id INTEGER NOT NULL REFERENCES clientes(id),
   monto_cents INTEGER NOT NULL,
   plazo INTEGER NOT NULL,
   frecuencia TEXT NOT NULL CHECK (frecuencia IN ('semanal','quincenal','mensual')),
@@ -54,14 +101,19 @@ CREATE TABLE IF NOT EXISTS solicitudes (
 
 CREATE TABLE IF NOT EXISTS prestamos (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  solicitud_id INTEGER NOT NULL UNIQUE REFERENCES solicitudes(id),
-  usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
+  solicitud_id INTEGER UNIQUE REFERENCES solicitudes(id),
+  cliente_id INTEGER NOT NULL REFERENCES clientes(id),
+  cartera_id INTEGER REFERENCES carteras(id),
+  sistema TEXT NOT NULL DEFAULT 'plano' CHECK (sistema IN ('plano','frances')),
   monto_cents INTEGER NOT NULL,
-  tasa_anual REAL NOT NULL,
+  tasa REAL NOT NULL,              -- % mensual (plano) o % anual (francés)
   plazo INTEGER NOT NULL,
   frecuencia TEXT NOT NULL,
   cuota_cents INTEGER NOT NULL,
   fecha_desembolso TEXT NOT NULL,
+  fecha_primera_cuota TEXT NOT NULL,
+  descripcion TEXT,
+  numero_recibo TEXT,
   estado TEXT NOT NULL DEFAULT 'activo' CHECK (estado IN ('activo','en_mora','pagado')),
   creado_en TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -93,57 +145,96 @@ CREATE TABLE IF NOT EXISTS pagos (
   creado_en TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Expediente digital: CI, boletas, facturas de luz, Infocenter, recibos firmados, etc.
+CREATE TABLE IF NOT EXISTS documentos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  cliente_id INTEGER NOT NULL REFERENCES clientes(id),
+  prestamo_id INTEGER REFERENCES prestamos(id),
+  tipo TEXT NOT NULL,
+  nombre_original TEXT NOT NULL,
+  archivo TEXT NOT NULL,
+  mime TEXT,
+  tamano INTEGER,
+  nota TEXT,
+  subido_por INTEGER REFERENCES usuarios(id),
+  creado_en TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- CRM de cobranza: cada contacto, promesa o nota con el cliente.
+CREATE TABLE IF NOT EXISTS gestiones (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  cliente_id INTEGER NOT NULL REFERENCES clientes(id),
+  prestamo_id INTEGER REFERENCES prestamos(id),
+  cuota_id INTEGER REFERENCES cuotas(id),
+  tipo TEXT NOT NULL CHECK (tipo IN ('whatsapp','llamada','email','visita','nota','promesa','recordatorio')),
+  resultado TEXT,
+  nota TEXT,
+  fecha_promesa TEXT,
+  monto_promesa_cents INTEGER,
+  usuario_id INTEGER REFERENCES usuarios(id),
+  creado_en TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS configuracion (
   clave TEXT PRIMARY KEY,
   valor TEXT NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_solicitudes_usuario ON solicitudes(usuario_id);
-CREATE INDEX IF NOT EXISTS idx_prestamos_usuario ON prestamos(usuario_id);
+CREATE INDEX IF NOT EXISTS idx_clientes_ci ON clientes(ci);
+CREATE INDEX IF NOT EXISTS idx_solicitudes_cliente ON solicitudes(cliente_id);
+CREATE INDEX IF NOT EXISTS idx_prestamos_cliente ON prestamos(cliente_id);
+CREATE INDEX IF NOT EXISTS idx_prestamos_cartera ON prestamos(cartera_id);
 CREATE INDEX IF NOT EXISTS idx_cuotas_prestamo ON cuotas(prestamo_id);
+CREATE INDEX IF NOT EXISTS idx_cuotas_vencimiento ON cuotas(fecha_vencimiento);
 CREATE INDEX IF NOT EXISTS idx_pagos_prestamo ON pagos(prestamo_id);
+CREATE INDEX IF NOT EXISTS idx_documentos_cliente ON documentos(cliente_id);
+CREATE INDEX IF NOT EXISTS idx_gestiones_cliente ON gestiones(cliente_id);
 `;
 
 function abrir(archivo) {
-  if (archivo !== ':memory:') {
-    fs.mkdirSync(path.dirname(archivo), { recursive: true });
-  }
+  if (archivo !== ':memory:') fs.mkdirSync(path.dirname(archivo), { recursive: true });
   const db = new DatabaseSync(archivo);
+  const version = db.prepare('PRAGMA user_version').get().user_version;
+  const tieneTablas = db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='usuarios'").get().n > 0;
+  if (tieneTablas && version < VERSION_ESQUEMA) {
+    db.close();
+    throw new Error(
+      `La base de datos ${archivo} usa un esquema anterior (v${version}). ` +
+        'Respáldala, bórrala y vuelve a iniciar para crear el esquema nuevo (luego importa los datos con "npm run importar").'
+    );
+  }
   db.exec('PRAGMA foreign_keys = ON;');
   if (archivo !== ':memory:') db.exec('PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA);
+  db.exec(`PRAGMA user_version = ${VERSION_ESQUEMA}`);
   const insertar = db.prepare('INSERT OR IGNORE INTO configuracion (clave, valor) VALUES (?, ?)');
   for (const [clave, valor] of Object.entries(CONFIG_POR_DEFECTO)) insertar.run(clave, valor);
   return db;
 }
 
-/** Ejecuta fn dentro de una transacción. */
+/** Ejecuta fn dentro de una transacción (admite anidamiento con SAVEPOINT). */
+let profundidad = 0;
 function transaccion(db, fn) {
-  db.exec('BEGIN');
+  const nombre = `sp${profundidad}`;
+  db.exec(profundidad === 0 ? 'BEGIN' : `SAVEPOINT ${nombre}`);
+  profundidad++;
   try {
     const r = fn();
-    db.exec('COMMIT');
+    profundidad--;
+    db.exec(profundidad === 0 ? 'COMMIT' : `RELEASE ${nombre}`);
     return r;
   } catch (e) {
-    db.exec('ROLLBACK');
+    profundidad--;
+    db.exec(profundidad === 0 ? 'ROLLBACK' : `ROLLBACK TO ${nombre}; RELEASE ${nombre}`);
     throw e;
   }
 }
 
 function leerConfig(db) {
-  const filas = db.prepare('SELECT clave, valor FROM configuracion').all();
   const c = { ...CONFIG_POR_DEFECTO };
-  for (const f of filas) c[f.clave] = f.valor;
-  return {
-    nombre_empresa: c.nombre_empresa,
-    moneda: c.moneda,
-    tasa_base_anual: Number(c.tasa_base_anual),
-    recargo_riesgo_medio: Number(c.recargo_riesgo_medio),
-    tasa_mora_diaria: Number(c.tasa_mora_diaria),
-    monto_minimo: Number(c.monto_minimo),
-    monto_maximo: Number(c.monto_maximo),
-    plazo_maximo_meses: Number(c.plazo_maximo_meses),
-  };
+  for (const f of db.prepare('SELECT clave, valor FROM configuracion').all()) c[f.clave] = f.valor;
+  for (const k of CLAVES_NUMERICAS) c[k] = Number(c[k]);
+  return c;
 }
 
 function guardarConfig(db, valores) {
@@ -157,4 +248,4 @@ function guardarConfig(db, valores) {
   });
 }
 
-module.exports = { abrir, transaccion, leerConfig, guardarConfig, CONFIG_POR_DEFECTO };
+module.exports = { abrir, transaccion, leerConfig, guardarConfig, CONFIG_POR_DEFECTO, CLAVES_NUMERICAS };

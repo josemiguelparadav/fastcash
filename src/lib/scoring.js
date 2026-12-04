@@ -21,8 +21,11 @@ function evaluar(s, historial, config) {
   const gastos = s.gastos_mensuales_cents || 0;
   const deudas = s.deudas_mensuales_cents || 0;
 
-  // Cuota estimada a tasa base, llevada a su equivalente mensual.
-  const cuota = calcularCuota(s.monto_cents, config.tasa_base_anual, s.plazo, s.frecuencia);
+  // Cuota estimada con la tasa base del sistema configurado, llevada a su equivalente mensual.
+  const plano = config.sistema === 'plano';
+  const tasaBase = plano ? config.tasa_mensual : config.tasa_base_anual;
+  const recargo = plano ? config.recargo_riesgo_medio / 12 : config.recargo_riesgo_medio;
+  const cuota = calcularCuota(s.monto_cents, tasaBase, s.plazo, s.frecuencia, plano ? 'plano' : 'frances');
   const cuotaMensual = Math.round((cuota * PERIODOS_POR_ANIO[s.frecuencia]) / 12);
   const disponible = ingreso - gastos - deudas;
 
@@ -94,13 +97,14 @@ function evaluar(s, historial, config) {
     recomendacion = 'aprobar';
   }
 
-  const tasaSugerida = config.tasa_base_anual + (nivel === 'medio' ? config.recargo_riesgo_medio : nivel === 'alto' ? config.recargo_riesgo_medio * 2 : 0);
+  const tasaSugerida = Math.round((tasaBase + (nivel === 'medio' ? recargo : nivel === 'alto' ? recargo * 2 : 0)) * 100) / 100;
 
   return {
     score,
     nivel,
     recomendacion,
     tasaSugerida,
+    sistema: plano ? 'plano' : 'frances',
     cuotaEstimadaCents: cuota,
     cuotaMensualCents: cuotaMensual,
     disponibleCents: disponible,

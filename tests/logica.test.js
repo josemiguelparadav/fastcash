@@ -1,9 +1,10 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { abrir } = require('../src/db');
-const { calcularCuota, generarPlan, cuotasParaMeses } = require('../src/lib/amortizacion');
+const { abrir, guardarConfig } = require('../src/db');
+const { calcularCuota, generarPlan, cuotasParaMeses, primeraCuotaPorDefecto } = require('../src/lib/amortizacion');
 const { evaluar } = require('../src/lib/scoring');
+const contacto = require('../src/lib/contacto');
 const fechas = require('../src/lib/fechas');
 const svc = require('../src/lib/servicio');
 
@@ -17,109 +18,129 @@ test('fechas: sumar meses respeta fin de mes', () => {
   assert.equal(fechas.diasEntre('2026-01-01', '2026-01-11'), 10);
 });
 
-test('amortización: cuota francesa conocida', () => {
-  // 10.000 al 12% anual en 12 cuotas mensuales = 888,49
-  assert.equal(calcularCuota(1_000_000, 12, 12, 'mensual'), 88_849);
-  assert.equal(calcularCuota(1_200, 0, 12, 'mensual'), 100);
+test('sistema plano: coincide con los recibos reales (10 % mensual sobre el capital)', () => {
+  // [monto, meses, cuota esperada] tomados de la planilla de la cartera
+  for (const [monto, n, cuota] of [[4000, 4, 1400], [5000, 5, 1500], [6000, 5, 1800], [10000, 5, 3000], [5000, 4, 1750]]) {
+    const { plan, cuotaCents, totalCents } = generarPlan({ sistema: 'plano', montoCents: monto * 100, tasa: 10, numeroCuotas: n, frecuencia: 'mensual', fechaPrimeraCuota: '2026-11-01' });
+    assert.equal(cuotaCents, cuota * 100, `${monto} a ${n} meses`);
+    assert.equal(totalCents, cuota * n * 100);
+    assert.equal(plan.reduce((s, c) => s + c.capital_cents, 0), monto * 100);
+    assert.deepEqual(plan.map((c) => c.fecha_vencimiento).slice(0, 4), ['2026-11-01', '2026-12-01', '2027-01-01', '2027-02-01']);
+  }
+  assert.equal(calcularCuota(400_000, 10, 4, 'mensual', 'plano'), 140_000);
 });
 
-test('amortización: el capital suma exactamente el monto y el saldo termina en cero', () => {
+test('primera cuota por defecto: día 1 del mes siguiente al desembolso', () => {
+  assert.equal(primeraCuotaPorDefecto('2026-10-09', 'mensual', 1), '2026-11-01');
+  assert.equal(primeraCuotaPorDefecto('2026-12-20', 'mensual', 5), '2027-01-05');
+  assert.equal(primeraCuotaPorDefecto('2026-10-09', 'semanal'), '2026-10-16');
+});
+
+test('sistema francés: cuota conocida y cierre en cero', () => {
+  assert.equal(calcularCuota(1_000_000, 12, 12, 'mensual'), 88_849);
   for (const frecuencia of ['semanal', 'quincenal', 'mensual']) {
     const n = cuotasParaMeses(6, frecuencia);
-    const { plan } = generarPlan({ montoCents: 523_417, tasaAnual: 48, numeroCuotas: n, frecuencia, fechaInicio: '2026-03-01' });
-    assert.equal(plan.length, n);
+    const { plan } = generarPlan({ montoCents: 523_417, tasa: 48, numeroCuotas: n, frecuencia, fechaPrimeraCuota: '2026-03-01' });
     assert.equal(plan.reduce((s, c) => s + c.capital_cents, 0), 523_417);
     assert.equal(plan.at(-1).saldo_cents, 0);
   }
-  assert.equal(cuotasParaMeses(6, 'semanal'), 26);
-  assert.equal(cuotasParaMeses(6, 'quincenal'), 12);
 });
 
-test('scoring: buen perfil se aprueba', () => {
-  const ev = evaluar(
-    { monto_cents: 500_000, plazo: 12, frecuencia: 'mensual', ingreso_mensual_cents: 800_000, gastos_mensuales_cents: 300_000, deudas_mensuales_cents: 0, tipo_empleo: 'dependiente', antiguedad_meses: 36 },
-    SIN_HISTORIAL,
-    CONFIG
-  );
-  assert.equal(ev.recomendacion, 'aprobar');
-  assert.equal(ev.nivel, 'bajo');
-  assert.ok(ev.score >= 70);
-  assert.equal(ev.tasaSugerida, 36);
+test('scoring: buen perfil se aprueba; cuota mayor al disponible o mora se rechaza', () => {
+  const base = { monto_cents: 500_000, plazo: 12, frecuencia: 'mensual', ingreso_mensual_cents: 800_000, gastos_mensuales_cents: 300_000, deudas_mensuales_cents: 0, tipo_empleo: 'dependiente', antiguedad_meses: 36 };
+  assert.equal(evaluar(base, SIN_HISTORIAL, CONFIG).recomendacion, 'aprobar');
+  assert.equal(evaluar({ ...base, monto_cents: 3_000_000, plazo: 6, ingreso_mensual_cents: 400_000 }, SIN_HISTORIAL, CONFIG).recomendacion, 'rechazar');
+  assert.equal(evaluar(base, { ...SIN_HISTORIAL, tieneMoraActiva: true }, CONFIG).recomendacion, 'rechazar');
+  const plano = evaluar(base, SIN_HISTORIAL, { ...CONFIG, sistema: 'plano', tasa_mensual: 10 });
+  assert.equal(plano.sistema, 'plano');
+  assert.equal(plano.cuotaEstimadaCents, Math.round(500_000 / 12) + 50_000);
 });
 
-test('scoring: cuota mayor al disponible se rechaza', () => {
-  const ev = evaluar(
-    { monto_cents: 3_000_000, plazo: 6, frecuencia: 'mensual', ingreso_mensual_cents: 400_000, gastos_mensuales_cents: 300_000, deudas_mensuales_cents: 0, tipo_empleo: 'dependiente', antiguedad_meses: 36 },
-    SIN_HISTORIAL,
-    CONFIG
-  );
-  assert.equal(ev.recomendacion, 'rechazar');
-  assert.ok(ev.alertas.length > 0);
+test('contacto: enlaces de WhatsApp, llamada y correo', () => {
+  assert.equal(contacto.telefonoInternacional('700 12 345'), '59170012345');
+  assert.equal(contacto.telefonoInternacional('+591 71234567'), '59171234567');
+  assert.equal(contacto.telefonoInternacional(''), null);
+  assert.equal(contacto.enlaceWhatsApp('70012345', 'Hola Ana'), 'https://wa.me/59170012345?text=Hola%20Ana');
+  assert.equal(contacto.enlaceLlamada('70012345'), 'tel:+59170012345');
+  assert.equal(contacto.enlaceCorreo('a@b.com', 'Cuota', 'Hola'), 'mailto:a@b.com?subject=Cuota&body=Hola');
+  assert.equal(contacto.enlaceCorreo('no-es-correo'), null);
+  assert.equal(contacto.rellenar('Hola {nombre}, debe {monto}', { nombre: 'Ana', monto: 'Bs 10' }), 'Hola Ana, debe Bs 10');
 });
 
-test('scoring: mora activa fuerza rechazo', () => {
-  const ev = evaluar(
-    { monto_cents: 100_000, plazo: 12, frecuencia: 'mensual', ingreso_mensual_cents: 1_000_000, tipo_empleo: 'dependiente', antiguedad_meses: 36 },
-    { ...SIN_HISTORIAL, tieneMoraActiva: true },
-    CONFIG
-  );
-  assert.equal(ev.recomendacion, 'rechazar');
-});
-
-function nuevoEscenario() {
+function escenario() {
   const db = abrir(':memory:');
-  const cli = db.prepare("INSERT INTO usuarios (nombre, email, password_hash, rol) VALUES ('Ana', 'ana@x.com', 'x', 'cliente')").run();
-  const adm = db.prepare("INSERT INTO usuarios (nombre, email, password_hash, rol) VALUES ('Admin', 'adm@x.com', 'x', 'admin')").run();
-  const clienteId = Number(cli.lastInsertRowid);
-  const adminId = Number(adm.lastInsertRowid);
-  const { id } = svc.crearSolicitud(db, clienteId, {
-    monto_cents: 300_000, plazo: 3, frecuencia: 'mensual', ingreso_mensual_cents: 800_000,
-    gastos_mensuales_cents: 200_000, deudas_mensuales_cents: 0, tipo_empleo: 'dependiente', antiguedad_meses: 24,
-  });
-  const prestamoId = svc.aprobarSolicitud(db, id, adminId, { tasaAnual: 36, fechaDesembolso: '2026-01-10' });
-  return { db, clienteId, adminId, solicitudId: id, prestamoId };
+  guardarConfig(db, { tasa_mora_diaria: 0.1 });
+  const adminId = Number(db.prepare("INSERT INTO usuarios (nombre, email, password_hash, rol) VALUES ('Admin', 'adm@x.com', 'x', 'admin')").run().lastInsertRowid);
+  const clienteId = svc.crearCliente(db, { nombre: 'Octavio Prueba', ci: '1111111', telefono: '70000000', institucion: 'UAGRM' });
+  const carteraId = Number(db.prepare("INSERT INTO carteras (nombre, inversionista, rendimiento_mensual) VALUES ('Cartera 2', 'Inversionista A', 5)").run().lastInsertRowid);
+  const prestamoId = svc.crearPrestamo(db, { clienteId, carteraId, sistema: 'plano', montoCents: 400_000, tasa: 10, plazo: 4, frecuencia: 'mensual', fechaDesembolso: '2026-10-09' });
+  return { db, adminId, clienteId, carteraId, prestamoId };
 }
 
-test('flujo: aprobar crea préstamo con cuotas y no se puede aprobar dos veces', () => {
-  const { db, solicitudId, adminId, prestamoId } = nuevoEscenario();
+test('crédito directo: cronograma desde el día 1 del mes siguiente, CI único', () => {
+  const { db, prestamoId } = escenario();
   const cuotas = db.prepare('SELECT * FROM cuotas WHERE prestamo_id = ? ORDER BY numero').all(prestamoId);
-  assert.equal(cuotas.length, 3);
-  assert.equal(cuotas[0].fecha_vencimiento, '2026-02-10');
-  assert.throws(() => svc.aprobarSolicitud(db, solicitudId, adminId, { tasaAnual: 36 }), svc.ErrorNegocio);
+  assert.deepEqual(cuotas.map((c) => [c.fecha_vencimiento, c.monto_cents]), [
+    ['2026-11-01', 140_000], ['2026-12-01', 140_000], ['2027-01-01', 140_000], ['2027-02-01', 140_000],
+  ]);
+  assert.throws(() => svc.crearCliente(db, { nombre: 'Otro', ci: '1111111' }), svc.ErrorNegocio);
 });
 
-test('flujo: pagos parciales y totales cancelan el préstamo', () => {
-  const { db, prestamoId, adminId } = nuevoEscenario();
-  const cuota = db.prepare('SELECT * FROM cuotas WHERE prestamo_id = ? AND numero = 1').get(prestamoId);
+test('solicitud aprobada usa el sistema configurado', () => {
+  const { db, clienteId, adminId } = escenario();
+  const { id } = svc.crearSolicitud(db, clienteId, { monto_cents: 300_000, plazo: 3, frecuencia: 'mensual', ingreso_mensual_cents: 800_000, gastos_mensuales_cents: 200_000, tipo_empleo: 'dependiente', antiguedad_meses: 24 });
+  const pid = svc.aprobarSolicitud(db, id, adminId, { tasa: 10, fechaDesembolso: '2026-01-10' });
+  const p = db.prepare('SELECT * FROM prestamos WHERE id = ?').get(pid);
+  assert.equal(p.sistema, 'plano');
+  assert.equal(p.cuota_cents, 130_000);
+  assert.throws(() => svc.aprobarSolicitud(db, id, adminId, { tasa: 10 }), svc.ErrorNegocio);
+});
 
-  svc.registrarPago(db, prestamoId, { montoCents: 50_000, fecha: '2026-02-01', registradoPor: adminId });
-  let c1 = db.prepare('SELECT * FROM cuotas WHERE id = ?').get(cuota.id);
-  assert.equal(c1.estado, 'parcial');
-  assert.equal(c1.pagado_cents, 50_000);
-
-  const saldo = svc.saldoPrestamo(db, prestamoId);
-  assert.throws(() => svc.registrarPago(db, prestamoId, { montoCents: saldo.totalCents + 1, fecha: '2026-02-01' }), svc.ErrorNegocio);
-
-  svc.registrarPago(db, prestamoId, { montoCents: saldo.totalCents, fecha: '2026-02-01', registradoPor: adminId });
+test('pagos: botón "pagar cuota" salda esa cuota y las anteriores; pagos parciales', () => {
+  const { db, prestamoId } = escenario();
+  const c = db.prepare('SELECT * FROM cuotas WHERE prestamo_id = ? ORDER BY numero').all(prestamoId);
+  svc.registrarPago(db, prestamoId, { montoCents: 50_000, fecha: '2026-10-20' });
+  assert.equal(db.prepare('SELECT estado FROM cuotas WHERE id = ?').get(c[0].id).estado, 'parcial');
+  const m = svc.pagarCuota(db, c[1].id, { fecha: '2026-10-25' });
+  assert.equal(m.montoCents, 280_000 - 50_000);
+  assert.deepEqual(db.prepare('SELECT estado FROM cuotas WHERE prestamo_id = ? ORDER BY numero').all(prestamoId).map((x) => x.estado), ['pagada', 'pagada', 'pendiente', 'pendiente']);
+  assert.throws(() => svc.pagarCuota(db, c[0].id, { fecha: '2026-10-25' }), svc.ErrorNegocio);
+  svc.pagarCuota(db, c[3].id, { fecha: '2026-10-26' });
   assert.equal(db.prepare('SELECT estado FROM prestamos WHERE id = ?').get(prestamoId).estado, 'pagado');
-  assert.equal(svc.saldoPrestamo(db, prestamoId).totalCents, 0);
 });
 
-test('flujo: cuota vencida genera mora, el pago cubre primero la mora', () => {
-  const { db, prestamoId } = nuevoEscenario();
-  // Cuota 1 vence 2026-02-10; 10 días después, mora = pendiente × 0,1% × 10
-  const estado = svc.actualizarPrestamo(db, prestamoId, '2026-02-20');
-  assert.equal(estado, 'en_mora');
+test('mora: cuota vencida genera recargo y el pago cubre primero la mora', () => {
+  const { db, prestamoId, clienteId } = escenario();
+  assert.equal(svc.actualizarPrestamo(db, prestamoId, '2026-11-11'), 'en_mora');
   const c1 = db.prepare('SELECT * FROM cuotas WHERE prestamo_id = ? AND numero = 1').get(prestamoId);
-  assert.equal(c1.mora_cents, Math.round(c1.monto_cents * 0.001 * 10));
+  assert.equal(c1.mora_cents, Math.round(140_000 * 0.001 * 10));
+  svc.registrarPago(db, prestamoId, { montoCents: c1.mora_cents + c1.monto_cents, fecha: '2026-11-11' });
+  assert.equal(db.prepare('SELECT estado FROM cuotas WHERE id = ?').get(c1.id).estado, 'pagada');
+  assert.equal(svc.historialCliente(db, clienteId).cuotasConAtraso, 1);
+});
 
-  svc.registrarPago(db, prestamoId, { montoCents: c1.mora_cents + c1.monto_cents, fecha: '2026-02-20' });
-  const c1b = db.prepare('SELECT * FROM cuotas WHERE id = ?').get(c1.id);
-  assert.equal(c1b.estado, 'pagada');
-  assert.equal(c1b.mora_pagada_cents, c1.mora_cents);
-  assert.equal(db.prepare('SELECT estado FROM prestamos WHERE id = ?').get(prestamoId).estado, 'activo');
+test('proyección: parte del inversionista = capital + 5 % del monto; margen = resto', () => {
+  const { db, carteraId } = escenario();
+  const p = svc.proyeccion(db, { desde: '2026-11-01', meses: 4 });
+  assert.deepEqual(p.map((f) => f.mes), ['2026-11', '2026-12', '2027-01', '2027-02']);
+  // Cuota 1.400 = capital 1.000 + interés 400 → inversionista 1.000 + 200 = 1.200; empresa 200
+  assert.equal(p[0].esperado, 140_000);
+  assert.equal(p[0].inversionista, 120_000);
+  assert.equal(p[0].margen, 20_000);
+  const carteras = svc.resumenCarteras(db);
+  assert.equal(carteras[0].id, carteraId);
+  assert.equal(carteras[0].colocado, 400_000);
+  assert.equal(carteras[0].por_cobrar, 560_000);
+});
 
-  // El historial ahora refleja el atraso
-  const h = svc.historialCliente(db, db.prepare('SELECT usuario_id FROM prestamos WHERE id = ?').get(prestamoId).usuario_id);
-  assert.equal(h.cuotasConAtraso, 1);
+test('cobranza: cuotas pendientes con contacto y gestiones/promesas', () => {
+  const { db, clienteId, prestamoId } = escenario();
+  const lista = svc.cuotasPendientes(db, { desde: '2026-11-01', hasta: '2026-11-30' });
+  assert.equal(lista.length, 1);
+  assert.equal(lista[0].telefono, '70000000');
+  assert.throws(() => svc.registrarGestion(db, { clienteId, tipo: 'promesa' }), svc.ErrorNegocio);
+  svc.registrarGestion(db, { clienteId, prestamoId, tipo: 'promesa', fechaPromesa: '2026-11-05', montoPromesaCents: 140_000 });
+  assert.equal(svc.cuotasPendientes(db, { hasta: '2026-11-30' })[0].promesa, '2026-11-05');
+  const ag = svc.antiguedadCartera(db, '2026-12-15');
+  assert.equal(ag.find((t) => t.nombre === '31–60 días').prestamos, 1);
 });

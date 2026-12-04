@@ -1,0 +1,7 @@
+<%# Botones de contacto. Variables: cl (cliente con id, telefono, email), cuota (opcional), compacto (opcional) %>
+<% const _q = 'cliente=' + cl.id + (locals.cuota ? '&cuota=' + cuota.id : ''); const _tel = telValido(cl.telefono); const _mail = correoValido(cl.email); %>
+<span class="contacto">
+  <a class="btn btn-sm btn-wa" href="/admin/contactar?canal=whatsapp&<%= _q %>" target="_blank" rel="noopener" aria-disabled="<%= !_tel %>" title="<%= _tel ? 'Escribir por WhatsApp a ' + cl.telefono : 'Sin teléfono' %>">WhatsApp</a>
+  <a class="btn btn-sm btn-tel" href="/admin/contactar?canal=llamada&<%= _q %>" aria-disabled="<%= !_tel %>" title="<%= _tel ? 'Llamar a ' + cl.telefono : 'Sin teléfono' %>">Llamar</a>
+  <% if (!locals.compacto || _mail) { %><a class="btn btn-sm btn-mail" href="/admin/contactar?canal=email&<%= _q %>" aria-disabled="<%= !_mail %>" title="<%= _mail ? 'Escribir a ' + cl.email : 'Sin correo' %>">Correo</a><% } %>
+</span>

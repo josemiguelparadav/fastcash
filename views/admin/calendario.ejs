@@ -1,0 +1,47 @@
+<%- include('../partials/cabecera') %>
+<% const NOMBRES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre']; %>
+<div class="cabecera-pagina">
+  <h1>Cobros de <%= NOMBRES[Number(mes.slice(5)) - 1] %> <%= mes.slice(0, 4) %></h1>
+  <div class="acciones">
+    <a class="btn btn-sec" href="/admin/calendario?mes=<%= mesAnterior %>">← Anterior</a>
+    <a class="btn btn-sec" href="/admin/calendario">Hoy</a>
+    <a class="btn btn-sec" href="/admin/calendario?mes=<%= mesSiguiente %>">Siguiente →</a>
+    <a class="btn" href="/admin/calendario.ics" title="Importa los cobros en Google Calendar o en el calendario del teléfono, con alarma un día antes">Descargar a mi calendario</a>
+  </div>
+</div>
+<p class="texto-2"><%= resumen.n %> cuotas en el mes · total <strong><%= dinero(resumen.total) %></strong> · pendiente <strong><%= dinero(resumen.pendiente) %></strong></p>
+
+<div class="tarjeta">
+  <div class="cal">
+    <% ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].forEach(d => { %><div class="dow"><%= d %></div><% }) %>
+    <% celdas.forEach(c => { if (!c) { %><div class="dia vacio"></div><% return; } const pend = c.pendiente || 0; const cls = !c.n ? '' : pend <= 0 ? 'ok' : c.f < hoy ? 'vencido' : ''; %>
+      <a class="dia <%= c.f === hoy ? 'hoy' : '' %> <%= c.f === dia ? 'sel' : '' %>" href="/admin/calendario?mes=<%= mes %>&dia=<%= c.f %>">
+        <span class="n"><%= c.dia %></span>
+        <% if (c.n) { %><span class="cobro <%= cls %>"><%= c.n %> cobro<%= c.n > 1 ? 's' : '' %><span class="monto"> · <%= pend > 0 ? dinero(pend) : 'pagado' %></span></span><% } %>
+      </a>
+    <% }) %>
+  </div>
+</div>
+
+<% if (dia) { %>
+<div class="tarjeta" id="detalle">
+  <h2>Cobros del <%= fecha(dia) %> (<%= detalle.length %>)</h2>
+  <% if (!detalle.length) { %><p class="vacio">No hay cobros este día.</p><% } else { %>
+  <div class="tabla-wrap"><table>
+    <thead><tr><th>Cliente</th><th>Institución</th><th>Cuota</th><th class="num">Monto</th><th class="num">Pendiente</th><th>Contacto</th><th></th></tr></thead>
+    <tbody><% detalle.forEach(c => { const pagada = c.estado === 'pagada'; %>
+      <tr class="<%= !pagada && dia < hoy ? 'vencida' : '' %>">
+        <td><a href="/admin/clientes/<%= c.cliente_id %>"><%= c.nombre %></a><div class="sub"><%= c.cartera || '' %></div></td>
+        <td><%= c.institucion || '—' %></td><td><a href="/admin/prestamos/<%= c.prestamo_id %>"><%= c.numero %>/<%= c.plazo %></a></td>
+        <td class="num"><%= dinero(c.monto_cents) %></td><td class="num"><strong><%= dinero(Math.max(0, c.pendiente_cents)) %></strong></td>
+        <td><%- include('../partials/contacto', { cl: { id: c.cliente_id, telefono: c.telefono, email: c.email }, cuota: c, compacto: true }) %></td>
+        <td><% if (pagada) { %><span class="etq etq-pagada">Pagada <%= fecha(c.fecha_pago) %></span><% } else { %><%- include('../partials/pagar', { cuotaId: c.id, monto: c.pendiente_cents, volver }) %><% } %></td>
+      </tr>
+    <% }) %></tbody>
+  </table></div>
+  <% } %>
+</div>
+<% } else { %>
+  <p class="texto-2">Toca un día para ver a quién hay que cobrar.</p>
+<% } %>
+<%- include('../partials/pie') %>
