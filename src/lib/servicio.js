@@ -2,7 +2,7 @@
 // Lógica de negocio: clientes, solicitudes, créditos, mora, pagos, cobranza y proyecciones.
 const { transaccion, leerConfig } = require('../db');
 const { evaluar } = require('./scoring');
-const { generarPlan, primeraCuotaPorDefecto, PERIODOS_POR_ANIO } = require('./amortizacion');
+const { generarPlan, primeraCuotaPorDefecto, PERIODOS_POR_ANIO, SISTEMAS } = require('./amortizacion');
 const fechas = require('./fechas');
 
 class ErrorNegocio extends Error {}
@@ -81,20 +81,26 @@ function rechazarSolicitud(db, solicitudId, adminId, motivo) {
  * @param {object} d { clienteId, carteraId, sistema, montoCents, tasa, plazo, frecuencia, fechaDesembolso,
  *                     fechaPrimeraCuota, descripcion, numeroRecibo, solicitudId }
  */
-function crearPrestamo(db, d) {
+/** Valida los datos de un crédito y calcula su plan. */
+function prepararPrestamo(db, d) {
   const config = leerConfig(db);
   const sistema = d.sistema || config.sistema;
   const frecuencia = d.frecuencia || 'mensual';
   if (!db.prepare('SELECT 1 FROM clientes WHERE id = ?').get(d.clienteId)) throw new ErrorNegocio('Cliente no encontrado');
   if (d.carteraId && !db.prepare('SELECT 1 FROM carteras WHERE id = ?').get(d.carteraId)) throw new ErrorNegocio('Cartera no encontrada');
+  if (!SISTEMAS[sistema]) throw new ErrorNegocio('Tipo de crédito inválido');
   if (!(d.montoCents > 0)) throw new ErrorNegocio('Monto inválido');
   if (!(Number.isInteger(d.plazo) && d.plazo >= 1 && d.plazo <= 520)) throw new ErrorNegocio('Plazo inválido');
   if (!(d.tasa >= 0 && d.tasa <= 300)) throw new ErrorNegocio('Tasa inválida');
   const fechaDesembolso = d.fechaDesembolso || fechas.hoy();
   const fechaPrimeraCuota = d.fechaPrimeraCuota || primeraCuotaPorDefecto(fechaDesembolso, frecuencia, config.dia_pago);
   if (fechaPrimeraCuota <= fechaDesembolso) throw new ErrorNegocio('La primera cuota debe ser posterior al desembolso');
-
   const { cuotaCents, plan } = generarPlan({ sistema, montoCents: d.montoCents, tasa: d.tasa, numeroCuotas: d.plazo, frecuencia, fechaPrimeraCuota });
+  return { sistema, frecuencia, fechaDesembolso, fechaPrimeraCuota, cuotaCents, plan };
+}
+
+function crearPrestamo(db, d) {
+  const { sistema, frecuencia, fechaDesembolso, fechaPrimeraCuota, cuotaCents, plan } = prepararPrestamo(db, d);
   return transaccion(db, () => {
     const p = db
       .prepare(
@@ -162,6 +168,85 @@ function saldoPrestamo(db, prestamoId) {
 }
 
 // ---------------------------------------------------------------- Pagos
+/** Aplica un monto a las cuotas pendientes en orden (primero la mora, luego la cuota). Devuelve lo que sobra. */
+function aplicarMonto(db, prestamoId, montoCents, fechaPago) {
+  let restante = montoCents;
+  const cuotas = db.prepare("SELECT * FROM cuotas WHERE prestamo_id = ? AND estado != 'pagada' ORDER BY numero").all(prestamoId);
+  const upd = db.prepare('UPDATE cuotas SET pagado_cents = ?, mora_pagada_cents = ?, estado = ?, fecha_pago = ? WHERE id = ?');
+  for (const c of cuotas) {
+    if (restante <= 0) break;
+    const aMora = Math.min(restante, c.mora_cents - c.mora_pagada_cents);
+    restante -= aMora;
+    const aCuota = Math.min(restante, c.monto_cents - c.pagado_cents);
+    restante -= aCuota;
+    const pagado = c.pagado_cents + aCuota;
+    const moraPagada = c.mora_pagada_cents + aMora;
+    const completa = pagado >= c.monto_cents && moraPagada >= c.mora_cents;
+    upd.run(pagado, moraPagada, completa ? 'pagada' : pagado > 0 || moraPagada > 0 ? 'parcial' : 'pendiente', completa ? fechaPago : c.fecha_pago, c.id);
+  }
+  return restante;
+}
+
+/**
+ * Edita un crédito (tipo, monto, tasa, plazo, fechas, cartera...). Rehace el plan de cuotas y vuelve a aplicar
+ * todos los pagos ya registrados en orden de fecha, así no se pierde ningún cobro.
+ */
+function editarPrestamo(db, prestamoId, cambios) {
+  const actual = db.prepare('SELECT * FROM prestamos WHERE id = ?').get(prestamoId);
+  if (!actual) throw new ErrorNegocio('Préstamo no encontrado');
+  const d = {
+    clienteId: actual.cliente_id,
+    carteraId: 'carteraId' in cambios ? cambios.carteraId : actual.cartera_id,
+    sistema: cambios.sistema ?? actual.sistema,
+    montoCents: cambios.montoCents ?? actual.monto_cents,
+    tasa: cambios.tasa ?? actual.tasa,
+    plazo: cambios.plazo ?? actual.plazo,
+    frecuencia: cambios.frecuencia ?? actual.frecuencia,
+    fechaDesembolso: cambios.fechaDesembolso ?? actual.fecha_desembolso,
+    fechaPrimeraCuota: cambios.fechaPrimeraCuota ?? actual.fecha_primera_cuota,
+  };
+  const { sistema, frecuencia, fechaDesembolso, fechaPrimeraCuota, cuotaCents, plan } = prepararPrestamo(db, d);
+  return transaccion(db, () => {
+    db.prepare(`UPDATE prestamos SET cartera_id = ?, sistema = ?, monto_cents = ?, tasa = ?, plazo = ?, frecuencia = ?, cuota_cents = ?,
+        fecha_desembolso = ?, fecha_primera_cuota = ?, descripcion = ?, numero_recibo = ?, estado = 'activo' WHERE id = ?`)
+      .run(d.carteraId || null, sistema, d.montoCents, d.tasa, d.plazo, frecuencia, cuotaCents, fechaDesembolso, fechaPrimeraCuota,
+        'descripcion' in cambios ? cambios.descripcion : actual.descripcion, 'numeroRecibo' in cambios ? cambios.numeroRecibo : actual.numero_recibo, prestamoId);
+    db.prepare('UPDATE gestiones SET cuota_id = NULL WHERE cuota_id IN (SELECT id FROM cuotas WHERE prestamo_id = ?)').run(prestamoId);
+    db.prepare('DELETE FROM cuotas WHERE prestamo_id = ?').run(prestamoId);
+    const ins = db.prepare('INSERT INTO cuotas (prestamo_id, numero, fecha_vencimiento, capital_cents, interes_cents, monto_cents) VALUES (?, ?, ?, ?, ?, ?)');
+    for (const c of plan) ins.run(prestamoId, c.numero, c.fecha_vencimiento, c.capital_cents, c.interes_cents, c.monto_cents);
+    for (const g of db.prepare('SELECT * FROM pagos WHERE prestamo_id = ? ORDER BY fecha, id').all(prestamoId)) {
+      actualizarPrestamo(db, prestamoId, g.fecha);
+      const sobra = aplicarMonto(db, prestamoId, g.monto_cents, g.fecha);
+      if (sobra > 0) throw new ErrorNegocio(`Lo ya pagado supera el total del nuevo plan en ${(sobra / 100).toFixed(2)}. Revisa el monto o el plazo.`);
+    }
+    actualizarPrestamo(db, prestamoId);
+    return prestamoId;
+  });
+}
+
+/** Elimina un crédito con sus cuotas y pagos (los documentos y gestiones del cliente se conservan). */
+function eliminarPrestamo(db, prestamoId) {
+  transaccion(db, () => {
+    db.prepare('UPDATE documentos SET prestamo_id = NULL WHERE prestamo_id = ?').run(prestamoId);
+    db.prepare('UPDATE gestiones SET prestamo_id = NULL, cuota_id = NULL WHERE prestamo_id = ? OR cuota_id IN (SELECT id FROM cuotas WHERE prestamo_id = ?)').run(prestamoId, prestamoId);
+    db.prepare('DELETE FROM pagos WHERE prestamo_id = ?').run(prestamoId);
+    db.prepare('DELETE FROM cuotas WHERE prestamo_id = ?').run(prestamoId);
+    db.prepare('DELETE FROM prestamos WHERE id = ?').run(prestamoId);
+  });
+}
+
+/** Elimina una cartera. Sus créditos quedan sin cartera, o se eliminan si se pide. */
+function eliminarCartera(db, carteraId, { eliminarCreditos = false } = {}) {
+  return transaccion(db, () => {
+    const ids = db.prepare('SELECT id FROM prestamos WHERE cartera_id = ?').all(carteraId).map((r) => r.id);
+    if (eliminarCreditos) for (const id of ids) eliminarPrestamo(db, id);
+    else db.prepare('UPDATE prestamos SET cartera_id = NULL WHERE cartera_id = ?').run(carteraId);
+    db.prepare('DELETE FROM carteras WHERE id = ?').run(carteraId);
+    return ids.length;
+  });
+}
+
 /** Registra un pago y lo aplica a las cuotas en orden: primero la mora, luego la cuota. */
 function registrarPago(db, prestamoId, { montoCents, metodo, referencia, fecha, registradoPor }) {
   const fechaPago = fecha || fechas.hoy();
@@ -174,20 +259,7 @@ function registrarPago(db, prestamoId, { montoCents, metodo, referencia, fecha, 
     const saldo = saldoPrestamo(db, prestamoId);
     if (montoCents > saldo.totalCents) throw new ErrorNegocio(`El pago excede el saldo total adeudado (${(saldo.totalCents / 100).toFixed(2)})`);
 
-    let restante = montoCents;
-    const cuotas = db.prepare("SELECT * FROM cuotas WHERE prestamo_id = ? AND estado != 'pagada' ORDER BY numero").all(prestamoId);
-    const upd = db.prepare('UPDATE cuotas SET pagado_cents = ?, mora_pagada_cents = ?, estado = ?, fecha_pago = ? WHERE id = ?');
-    for (const c of cuotas) {
-      if (restante <= 0) break;
-      const aMora = Math.min(restante, c.mora_cents - c.mora_pagada_cents);
-      restante -= aMora;
-      const aCuota = Math.min(restante, c.monto_cents - c.pagado_cents);
-      restante -= aCuota;
-      const pagado = c.pagado_cents + aCuota;
-      const moraPagada = c.mora_pagada_cents + aMora;
-      const completa = pagado >= c.monto_cents && moraPagada >= c.mora_cents;
-      upd.run(pagado, moraPagada, completa ? 'pagada' : pagado > 0 || moraPagada > 0 ? 'parcial' : 'pendiente', completa ? fechaPago : c.fecha_pago, c.id);
-    }
+    aplicarMonto(db, prestamoId, montoCents, fechaPago);
     const r = db
       .prepare('INSERT INTO pagos (prestamo_id, monto_cents, fecha, metodo, referencia, registrado_por) VALUES (?, ?, ?, ?, ?, ?)')
       .run(prestamoId, montoCents, fechaPago, metodo || 'efectivo', referencia || null, registradoPor || null);
@@ -374,6 +446,9 @@ function resumenCarteras(db) {
 
 module.exports = {
   cancelarSoloInteres,
+  editarPrestamo,
+  eliminarPrestamo,
+  eliminarCartera,
   ErrorNegocio,
   CAMPOS_CLIENTE,
   TIPOS_GESTION,

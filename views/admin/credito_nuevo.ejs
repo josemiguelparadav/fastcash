@@ -1,20 +1,35 @@
 <%- include('../partials/cabecera') %>
-<h1>Nuevo crédito</h1>
+<% const editar = typeof prestamo !== 'undefined' && prestamo; %>
+<h1><%= editar ? `Editar crédito #${prestamo.id} · ${prestamo.nombre}` : 'Nuevo crédito' %></h1>
 <%- include('../partials/errores') %>
-<% if (!clientes.length) { %><div class="aviso">Primero <a href="/admin/clientes/nuevo">registra al cliente</a>.</div><% } %>
+<% if (editar && pagados) { %><div class="aviso">Este crédito ya tiene <strong><%= pagados %></strong> pago(s) registrados. Al guardar se rehace el plan de cuotas y esos pagos se vuelven a aplicar en orden: no se pierde ningún cobro.</div><% } %>
 <div class="rejilla rejilla-2">
-<form method="post" action="/admin/creditos" class="formulario tarjeta" id="form-credito">
+<form method="post" action="<%= editar ? `/admin/prestamos/${prestamo.id}/editar` : '/admin/creditos' %>" class="formulario tarjeta" id="form-credito">
   <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <% if (!editar) { %>
   <div class="campo"><label for="cliente_id">Cliente *</label>
-    <select id="cliente_id" name="cliente_id" required><option value="">Selecciona…</option><% clientes.forEach(c => { %><option value="<%= c.id %>" <%= String(datos.cliente_id) === String(c.id) ? 'selected' : '' %>><%= c.nombre %> · CI <%= c.ci %><%= c.institucion ? ' · ' + c.institucion : '' %></option><% }) %></select>
+    <select id="cliente_id" name="cliente_id" required><option value="">Selecciona…</option><option value="nuevo" <%= datos.cliente_id === 'nuevo' ? 'selected' : '' %>>+ Cliente nuevo…</option><% clientes.forEach(c => { %><option value="<%= c.id %>" <%= String(datos.cliente_id) === String(c.id) ? 'selected' : '' %>><%= c.nombre %><%= c.ci ? ' · CI ' + c.ci : '' %><%= c.institucion ? ' · ' + c.institucion : '' %></option><% }) %></select>
   </div>
+  <fieldset id="cliente-nuevo" class="tarjeta" style="padding:12px;margin:0 0 12px" <%= datos.cliente_id === 'nuevo' ? '' : 'hidden' %>>
+    <legend class="pequeno">Datos del cliente nuevo</legend>
+    <div class="fila">
+      <div class="campo"><label for="nuevo_nombre">Nombre completo *</label><input id="nuevo_nombre" name="nuevo_nombre" maxlength="120" value="<%= datos.nuevo_nombre || '' %>"></div>
+      <div class="campo"><label for="nuevo_ci">CI</label><input id="nuevo_ci" name="nuevo_ci" maxlength="20" value="<%= datos.nuevo_ci || '' %>"></div>
+    </div>
+    <div class="fila">
+      <div class="campo"><label for="nuevo_telefono">Teléfono / WhatsApp</label><input id="nuevo_telefono" name="nuevo_telefono" maxlength="30" value="<%= datos.nuevo_telefono || '' %>"></div>
+      <div class="campo"><label for="nuevo_institucion">Institución</label><input id="nuevo_institucion" name="nuevo_institucion" maxlength="120" value="<%= datos.nuevo_institucion || '' %>" placeholder="UAGRM"></div>
+    </div>
+    <p class="ayuda">Después puedes completar su ficha y subir el expediente desde Clientes.</p>
+  </fieldset>
+  <% } %>
   <div class="fila">
     <div class="campo"><label for="monto">Monto (<%= config.moneda %>) *</label><input id="monto" name="monto" type="number" step="0.01" min="1" required value="<%= datos.monto || '' %>"></div>
-    <div class="campo"><label for="plazo">N° de cuotas *</label><input id="plazo" name="plazo" type="number" min="1" max="120" required value="<%= datos.plazo %>"></div>
+    <div class="campo"><label for="plazo" id="plazo-lbl">N° de cuotas (meses) *</label><input id="plazo" name="plazo" type="number" min="1" max="120" required value="<%= datos.plazo %>"></div>
     <div class="campo"><label for="frecuencia">Frecuencia</label><select id="frecuencia" name="frecuencia"><% Object.entries(FRECUENCIAS).forEach(([k, v]) => { %><option value="<%= k %>" <%= datos.frecuencia === k ? 'selected' : '' %>><%= v %></option><% }) %></select></div>
   </div>
   <div class="fila">
-    <div class="campo"><label for="sistema">Sistema</label><select id="sistema" name="sistema"><option value="plano" <%= datos.sistema === 'plano' ? 'selected' : '' %>>Interés plano mensual sobre capital</option><option value="interes" <%= datos.sistema === 'interes' ? 'selected' : '' %>>Solo interés mensual (indefinido, capital al final)</option><option value="frances" <%= datos.sistema === 'frances' ? 'selected' : '' %>>Cuota fija (francés, tasa anual)</option></select></div>
+    <div class="campo"><label for="sistema">Tipo de crédito</label><select id="sistema" name="sistema"><% Object.entries(SISTEMAS).forEach(([k, v]) => { %><option value="<%= k %>" <%= datos.sistema === k ? 'selected' : '' %>><%= v %></option><% }) %></select></div>
     <div class="campo"><label for="tasa" id="tasa-lbl">Tasa (%)</label><input id="tasa" name="tasa" type="number" step="0.01" min="0" max="300" required value="<%= datos.tasa %>"></div>
   </div>
   <div class="fila">
@@ -26,7 +41,8 @@
     <div class="campo"><label for="numero_recibo">N° de recibo</label><input id="numero_recibo" name="numero_recibo" maxlength="30" value="<%= datos.numero_recibo || '' %>"></div>
   </div>
   <div class="campo"><label for="descripcion">Descripción</label><input id="descripcion" name="descripcion" maxlength="200" value="<%= datos.descripcion || '' %>"></div>
-  <button class="btn" type="submit">Registrar crédito</button>
+  <button class="btn" type="submit"><%= editar ? 'Guardar cambios' : 'Registrar crédito' %></button>
+  <% if (editar) { %> <a class="btn btn-sec" href="/admin/prestamos/<%= prestamo.id %>">Cancelar</a><% } %>
 </form>
 <div class="tarjeta" id="vista-previa">
   <h2>Plan de pagos</h2>
@@ -43,7 +59,12 @@
   var fmt = new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   function d(c) { return mon + ' ' + fmt.format(c / 100); }
   function fe(s) { var p = s.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
-  function lbl() { document.getElementById('tasa-lbl').textContent = f.sistema.value !== 'frances' ? 'Tasa mensual (%)' : 'Tasa anual (%)'; }
+  function lbl() {
+    document.getElementById('tasa-lbl').textContent = f.sistema.value !== 'frances' ? 'Tasa mensual (%)' : 'Tasa anual (%)';
+    document.getElementById('plazo-lbl').textContent = f.sistema.value === 'interes' ? 'Meses a proyectar (paga solo interés) *' : 'N° de cuotas (meses) *';
+    var cn = document.getElementById('cliente-nuevo');
+    if (cn) { var nuevo = f.cliente_id.value === 'nuevo'; cn.hidden = !nuevo; f.nuevo_nombre.required = nuevo; }
+  }
   var t;
   function sim() {
     lbl(); clearTimeout(t);

@@ -4,7 +4,8 @@ const express = require('express');
 const svc = require('../../lib/servicio');
 const fechas = require('../../lib/fechas');
 const docs = require('../../lib/documentos');
-const { leerConfig } = require('../../db');
+const { leerConfig, transaccion } = require('../../db');
+const { claveCorrecta } = require('../../lib/usuarios');
 const { primeraCuotaPorDefecto, generarPlan } = require('../../lib/amortizacion');
 const { flash, aCentavos, entero } = require('../../middleware/auth');
 const { manejar, volverSeguro, fecha, texto } = require('./util');
@@ -44,32 +45,98 @@ router.get('/creditos/nuevo', (req, res) => {
   const clientes = db.prepare('SELECT id, nombre, ci, institucion FROM clientes ORDER BY nombre').all();
   const carteras = db.prepare('SELECT id, nombre, inversionista FROM carteras WHERE activa = 1 ORDER BY id').all();
   const datos = {
-    cliente_id: req.query.cliente || '', cartera_id: carteras.length === 1 ? carteras[0].id : '', sistema: config.sistema,
+    cliente_id: req.query.cliente || '', cartera_id: req.query.cartera || (carteras.length === 1 ? carteras[0].id : ''), sistema: config.sistema,
     tasa: config.sistema === 'plano' ? config.tasa_mensual : config.tasa_base_anual, plazo: 5, frecuencia: 'mensual',
     fecha_desembolso: hoy, fecha_primera_cuota: primeraCuotaPorDefecto(hoy, 'mensual', config.dia_pago), descripcion: 'Artículos femeninos',
   };
   res.render('admin/credito_nuevo', { titulo: 'Nuevo crédito', clientes, carteras, datos, errores: [] });
 });
 
+function leerCredito(b) {
+  const montoCents = aCentavos(b.monto);
+  if (Number.isNaN(montoCents)) throw new svc.ErrorNegocio('Ingresa un monto válido');
+  return {
+    carteraId: Number(b.cartera_id) || null, sistema: ['frances', 'interes'].includes(b.sistema) ? b.sistema : 'plano',
+    montoCents, tasa: Number(String(b.tasa).replace(',', '.')), plazo: entero(b.plazo), frecuencia: ['semanal', 'quincenal', 'mensual'].includes(b.frecuencia) ? b.frecuencia : 'mensual',
+    fechaDesembolso: fecha(b.fecha_desembolso), fechaPrimeraCuota: fecha(b.fecha_primera_cuota), descripcion: texto(b.descripcion), numeroRecibo: texto(b.numero_recibo, 30),
+  };
+}
+
+function listas(db) {
+  return {
+    clientes: db.prepare('SELECT id, nombre, ci, institucion FROM clientes ORDER BY nombre').all(),
+    carteras: db.prepare('SELECT id, nombre, inversionista FROM carteras WHERE activa = 1 ORDER BY id').all(),
+  };
+}
+
 router.post('/creditos', (req, res) => {
   const db = req.app.get('db');
   const b = req.body;
   try {
-    const montoCents = aCentavos(b.monto);
-    if (Number.isNaN(montoCents)) throw new svc.ErrorNegocio('Ingresa un monto válido');
-    const id = svc.crearPrestamo(db, {
-      clienteId: Number(b.cliente_id), carteraId: Number(b.cartera_id) || null, sistema: ['frances', 'interes'].includes(b.sistema) ? b.sistema : 'plano',
-      montoCents, tasa: Number(String(b.tasa).replace(',', '.')), plazo: entero(b.plazo), frecuencia: ['semanal', 'quincenal', 'mensual'].includes(b.frecuencia) ? b.frecuencia : 'mensual',
-      fechaDesembolso: fecha(b.fecha_desembolso), fechaPrimeraCuota: fecha(b.fecha_primera_cuota), descripcion: texto(b.descripcion), numeroRecibo: texto(b.numero_recibo, 30),
+    const d = leerCredito(b);
+    const id = transaccion(db, () => {
+      let clienteId = Number(b.cliente_id);
+      // Cliente nuevo directamente desde el crédito (por ejemplo, al cargar una cartera).
+      if (b.cliente_id === 'nuevo') {
+        clienteId = svc.crearCliente(db, { nombre: texto(b.nuevo_nombre, 120), ci: texto(b.nuevo_ci, 20), telefono: texto(b.nuevo_telefono, 30), institucion: texto(b.nuevo_institucion, 120) });
+      }
+      return svc.crearPrestamo(db, { ...d, clienteId });
     });
     flash(req, 'ok', `Crédito #${id} registrado con su plan de pagos.`);
     res.redirect(`/admin/prestamos/${id}`);
   } catch (e) {
     if (!(e instanceof svc.ErrorNegocio)) throw e;
-    const clientes = db.prepare('SELECT id, nombre, ci, institucion FROM clientes ORDER BY nombre').all();
-    const carteras = db.prepare('SELECT id, nombre, inversionista FROM carteras WHERE activa = 1 ORDER BY id').all();
-    res.status(400).render('admin/credito_nuevo', { titulo: 'Nuevo crédito', clientes, carteras, datos: b, errores: [e.message] });
+    res.status(400).render('admin/credito_nuevo', { titulo: 'Nuevo crédito', ...listas(db), datos: b, errores: [e.message] });
   }
+});
+
+function datosDe(p) {
+  return {
+    cartera_id: p.cartera_id || '', sistema: p.sistema, monto: (p.monto_cents / 100).toFixed(2), tasa: p.tasa, plazo: p.plazo, frecuencia: p.frecuencia,
+    fecha_desembolso: p.fecha_desembolso, fecha_primera_cuota: p.fecha_primera_cuota, descripcion: p.descripcion || '', numero_recibo: p.numero_recibo || '',
+  };
+}
+
+function paginaEditar(req, res, p, datos, errores = [], status = 200) {
+  const db = req.app.get('db');
+  const pagados = db.prepare('SELECT COUNT(*) AS n FROM pagos WHERE prestamo_id = ?').get(p.id).n;
+  const { carteras } = listas(db);
+  // Si el crédito está en una cartera inactiva, igual debe poder elegirse.
+  if (p.cartera_id && !carteras.some((c) => c.id === p.cartera_id)) carteras.push(db.prepare('SELECT id, nombre, inversionista FROM carteras WHERE id = ?').get(p.cartera_id));
+  res.status(status).render('admin/credito_nuevo', { titulo: `Editar crédito #${p.id}`, prestamo: p, pagados, clientes: [], carteras, datos, errores });
+}
+
+router.get('/prestamos/:id/editar', (req, res) => {
+  const p = cargarPrestamo(req.app.get('db'), Number(req.params.id));
+  if (!p) return res.status(404).render('error', { titulo: 'No encontrado', mensaje: 'El crédito no existe.' });
+  paginaEditar(req, res, p, datosDe(p));
+});
+
+router.post('/prestamos/:id/editar', (req, res) => {
+  const db = req.app.get('db');
+  const p = cargarPrestamo(db, Number(req.params.id));
+  if (!p) return res.status(404).render('error', { titulo: 'No encontrado', mensaje: 'El crédito no existe.' });
+  try {
+    svc.editarPrestamo(db, p.id, leerCredito(req.body));
+    flash(req, 'ok', 'Crédito actualizado: plan de cuotas recalculado y pagos reaplicados.');
+    res.redirect(`/admin/prestamos/${p.id}`);
+  } catch (e) {
+    if (!(e instanceof svc.ErrorNegocio)) throw e;
+    paginaEditar(req, res, p, req.body, [e.message], 400);
+  }
+});
+
+router.post('/prestamos/:id/eliminar', (req, res) => {
+  const db = req.app.get('db');
+  const p = cargarPrestamo(db, Number(req.params.id));
+  if (!p) return res.redirect('/admin/prestamos');
+  if (!claveCorrecta(db, req.session.usuario.id, req.body.password)) {
+    flash(req, 'error', 'Contraseña incorrecta: el crédito no se eliminó.');
+    return res.redirect(`/admin/prestamos/${p.id}`);
+  }
+  svc.eliminarPrestamo(db, p.id);
+  flash(req, 'ok', `Crédito #${p.id} de ${p.nombre} eliminado.`);
+  res.redirect(`/admin/clientes/${p.cliente_id}`);
 });
 
 function cargarPrestamo(db, id) {
@@ -148,8 +215,10 @@ router.post('/prestamos/:id/cartera', (req, res) => {
   if (carteraId && !db.prepare('SELECT 1 FROM carteras WHERE id = ?').get(carteraId)) {
     flash(req, 'error', 'Cartera no encontrada');
   } else {
+    const antes = db.prepare('SELECT ca.nombre FROM prestamos p LEFT JOIN carteras ca ON ca.id = p.cartera_id WHERE p.id = ?').get(id)?.nombre || 'Sin cartera';
     db.prepare('UPDATE prestamos SET cartera_id = ?, numero_recibo = COALESCE(?, numero_recibo) WHERE id = ?').run(carteraId, texto(req.body.numero_recibo, 30), id);
-    flash(req, 'ok', 'Datos del crédito actualizados.');
+    const despues = carteraId ? db.prepare('SELECT nombre FROM carteras WHERE id = ?').get(carteraId).nombre : 'Sin cartera';
+    flash(req, 'ok', antes === despues ? 'Datos del crédito actualizados.' : `Crédito transferido de «${antes}» a «${despues}».`);
   }
   res.redirect(`/admin/prestamos/${id}`);
 });

@@ -210,3 +210,4 @@ details.plegable summary { cursor: pointer; font-weight: 600; color: var(--marca
   .recibo { border: 0; padding: 0; }
   .recibo-body { background: #fff; padding: 0; }
 }
+.btn-peligro { background: var(--error); border-color: var(--error); color: #fff; }

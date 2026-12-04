@@ -159,8 +159,8 @@ test('cartera inicial: se carga sola desde CARTERA_JSON sin duplicar', () => {
   assert.equal(r.clientes, 1);
   assert.equal(r.pagos, 1);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM carteras WHERE nombre = 'Cartera A'").get().n, 1);
-  // Segundo arranque: no duplica nada
-  assert.equal(cargarCarteraInicial(db, { env, log: () => {} }).prestamos, 0);
+  // Segundo arranque con el mismo archivo: no hace nada
+  assert.equal(cargarCarteraInicial(db, { env, log: () => {} }), null);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM clientes').get().n, 1);
 });
 

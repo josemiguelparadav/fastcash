@@ -39,7 +39,7 @@ function importarCartera(db, datos, { adminId, buscarArchivo, avisar = () => {} 
         .run(c.nombre, c.inversionista || null, c.rendimiento_mensual ?? config.rendimiento_inversionista, c.notas || null).lastInsertRowid);
   }
 
-  const r = { clientes: 0, omitidos: 0, prestamos: 0, pagos: 0, documentos: 0, faltantes: 0 };
+  const r = { clientes: 0, omitidos: 0, prestamos: 0, corregidos: 0, pagos: 0, documentos: 0, faltantes: 0 };
   for (const c of datos.clientes || []) {
     const ya = c.ci
       ? db.prepare('SELECT id FROM clientes WHERE ci = ?').get(String(c.ci))
@@ -57,10 +57,25 @@ function importarCartera(db, datos, { adminId, buscarArchivo, avisar = () => {} 
         clienteId = svc.crearCliente(db, ficha);
         r.clientes++;
       }
-      for (const p of c.prestamos || []) {
-        const montoCents = Math.round(p.monto * 100);
-        if (db.prepare('SELECT 1 FROM prestamos WHERE cliente_id = ? AND monto_cents = ? AND (fecha_primera_cuota = ? OR fecha_desembolso = ?)')
-          .get(clienteId, montoCents, p.fecha_primera_cuota ?? '', p.fecha_desembolso ?? '')) continue;
+      // Emparejar los créditos del archivo con los que el cliente ya tiene, para no duplicar:
+      //  1) mismo monto y misma primera cuota → ya está;
+      //  2) mismo monto y primera cuota igual a "antes.fecha_primera_cuota" → se corrigen sus fechas (pagos intactos);
+      //  3) mismo monto (editado a mano en la app) → se respeta tal como está.
+      const existentes = db.prepare('SELECT * FROM prestamos WHERE cliente_id = ? ORDER BY id').all(clienteId);
+      const usados = new Set();
+      const tomar = (f) => { const e = existentes.find((x) => !usados.has(x.id) && f(x)); if (e) usados.add(e.id); return e; };
+      const lista = (c.prestamos || []).map((p) => ({ p, montoCents: Math.round(p.monto * 100) }));
+      const nuevos = lista.filter(({ p, montoCents }) => !tomar((x) => x.monto_cents === montoCents && x.fecha_primera_cuota === p.fecha_primera_cuota));
+      const crear = nuevos.filter(({ p, montoCents }) => {
+        const viejo = p.antes && tomar((x) => x.monto_cents === montoCents && x.fecha_primera_cuota === p.antes.fecha_primera_cuota);
+        if (viejo) {
+          svc.editarPrestamo(db, viejo.id, { fechaDesembolso: p.fecha_desembolso, fechaPrimeraCuota: p.fecha_primera_cuota });
+          r.corregidos++;
+          return false;
+        }
+        return !tomar((x) => x.monto_cents === montoCents);
+      });
+      for (const { p, montoCents } of crear) {
         const pid = svc.crearPrestamo(db, {
           clienteId, carteraId: carteras[p.cartera] || null, sistema: p.sistema || config.sistema, montoCents,
           tasa: p.tasa ?? config.tasa_mensual, plazo: p.plazo, frecuencia: p.frecuencia || 'mensual', fechaDesembolso: p.fecha_desembolso,

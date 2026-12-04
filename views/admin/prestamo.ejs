@@ -4,6 +4,7 @@
     <div class="texto-2"><a href="/admin/clientes/<%= p.cliente_id %>"><%= p.nombre %></a> · CI <%= p.ci || '—' %><%= p.institucion ? ' · ' + p.institucion : '' %></div></div>
   <div class="acciones">
     <%- include('../partials/contacto', { cl: { id: p.cliente_id, telefono: p.telefono, email: p.email }, cuota: cuotas.find(c => c.estado !== 'pagada') }) %>
+    <a class="btn" href="/admin/prestamos/<%= p.id %>/editar">Editar crédito</a>
     <a class="btn btn-sec" href="/admin/prestamos/<%= p.id %>/recibo" target="_blank" rel="noopener">Imprimir recibo y plan</a>
   </div>
 </div>
@@ -83,17 +84,26 @@
       <dl class="datos">
         <dt>Desembolso</dt><dd><%= fecha(p.fecha_desembolso) %></dd>
         <dt>Primera cuota</dt><dd><%= fecha(p.fecha_primera_cuota) %></dd>
-        <dt>Sistema</dt><dd><%= SISTEMAS[p.sistema] %></dd>
+        <dt>Tipo</dt><dd><%= SISTEMAS[p.sistema] %></dd>
+        <dt>Cartera</dt><dd><%= p.cartera || 'Sin cartera' %></dd>
         <dt>Total a pagar</dt><dd><%= dinero(cuotas.reduce((t, c) => t + c.monto_cents, 0)) %></dd>
       </dl>
       <form method="post" action="/admin/prestamos/<%= p.id %>/cartera">
         <input type="hidden" name="_csrf" value="<%= csrf %>">
         <div class="fila">
-          <div class="campo"><label for="cartera_id">Cartera</label><select id="cartera_id" name="cartera_id"><option value="">Sin cartera</option><% carteras.forEach(c => { %><option value="<%= c.id %>" <%= p.cartera_id === c.id ? 'selected' : '' %>><%= c.nombre %></option><% }) %></select></div>
+          <div class="campo"><label for="cartera_id">Transferir a la cartera</label><select id="cartera_id" name="cartera_id"><option value="">Sin cartera</option><% carteras.forEach(c => { %><option value="<%= c.id %>" <%= p.cartera_id === c.id ? 'selected' : '' %>><%= c.nombre %></option><% }) %></select></div>
           <div class="campo"><label for="numero_recibo">N° de recibo</label><input id="numero_recibo" name="numero_recibo" maxlength="30" value="<%= p.numero_recibo || '' %>"></div>
         </div>
-        <button class="btn btn-sm btn-sec" type="submit">Guardar</button>
+        <button class="btn btn-sm btn-sec" type="submit">Guardar / transferir</button>
       </form>
+      <details class="plegable" style="margin-top:12px"><summary>Eliminar este crédito</summary>
+        <form method="post" action="/admin/prestamos/<%= p.id %>/eliminar" class="formulario" style="margin-top:8px">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <p class="sub">Se borran el crédito, sus cuotas y sus <%= pagos.length %> pago(s). No se puede deshacer.</p>
+          <div class="campo"><label for="pw_del">Tu contraseña</label><input id="pw_del" name="password" type="password" required autocomplete="current-password"></div>
+          <button class="btn btn-sm btn-peligro" type="submit">Eliminar crédito</button>
+        </form>
+      </details>
     </div>
     <div class="tarjeta">
       <h2>Documentos del cliente</h2>
