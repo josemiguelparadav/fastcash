@@ -145,7 +145,7 @@ test('cobranza: cuotas pendientes con contacto y gestiones/promesas', () => {
   assert.equal(ag.find((t) => t.nombre === '31–60 días').prestamos, 1);
 });
 
-test('cartera inicial: se carga sola desde CARTERA_JSON solo si la base está vacía', () => {
+test('cartera inicial: se carga sola desde CARTERA_JSON sin duplicar', () => {
   const { abrir } = require('../src/db');
   const { cargarCarteraInicial } = require('../src/lib/cartera-inicial');
   const db = abrir(':memory:');
@@ -159,7 +159,41 @@ test('cartera inicial: se carga sola desde CARTERA_JSON solo si la base está va
   assert.equal(r.clientes, 1);
   assert.equal(r.pagos, 1);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM carteras WHERE nombre = 'Cartera A'").get().n, 1);
-  // Segundo arranque: ya hay clientes, no toca nada
-  assert.equal(cargarCarteraInicial(db, { env, log: () => {} }), null);
+  // Segundo arranque: no duplica nada
+  assert.equal(cargarCarteraInicial(db, { env, log: () => {} }).prestamos, 0);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM clientes').get().n, 1);
+});
+
+test('solo interés: cuotas de interés, capital al final y devolución anticipada del capital', () => {
+  const { abrir } = require('../src/db');
+  const svc = require('../src/lib/servicio');
+  const { generarPlan } = require('../src/lib/amortizacion');
+  const plan = generarPlan({ sistema: 'interes', montoCents: 600_000, tasa: 10, numeroCuotas: 12, frecuencia: 'mensual', fechaPrimeraCuota: '2026-07-01' });
+  assert.equal(plan.plan[0].monto_cents, 60_000);
+  assert.equal(plan.plan[11].monto_cents, 660_000);
+
+  const db = abrir(':memory:');
+  const cl = svc.crearCliente(db, { nombre: 'Cliente Ficticio' });
+  const id = svc.crearPrestamo(db, { clienteId: cl, sistema: 'interes', montoCents: 600_000, tasa: 10, plazo: 12, fechaDesembolso: '2026-06-01', fechaPrimeraCuota: '2026-07-01' });
+  const c1 = db.prepare('SELECT id FROM cuotas WHERE prestamo_id = ? AND numero = 2').get(id).id;
+  svc.pagarCuota(db, c1, { fecha: '2026-08-01' });
+  const total = svc.cancelarSoloInteres(db, id, { fecha: '2026-08-15' });
+  assert.equal(total, 660_000); // capital + interés del mes en curso
+  assert.equal(db.prepare('SELECT estado FROM prestamos WHERE id = ?').get(id).estado, 'pagado');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM cuotas WHERE prestamo_id = ?').get(id).n, 3);
+});
+
+test('importar: a un cliente existente le agrega solo los créditos nuevos y pagos parciales', () => {
+  const { abrir } = require('../src/db');
+  const { importarCartera } = require('../src/lib/importar');
+  const db = abrir(':memory:');
+  const base = { clientes: [{ nombre: 'Cliente Ficticio', ci: '9990001', prestamos: [{ monto: 1000, plazo: 2, fecha_desembolso: '2026-09-01', fecha_primera_cuota: '2026-10-01' }] }] };
+  importarCartera(db, base, {});
+  const mas = structuredClone(base);
+  mas.clientes[0].prestamos.push({ monto: 500, plazo: 1, fecha_desembolso: '2026-11-01', fecha_primera_cuota: '2026-12-01', pagos: [{ monto: 50, fecha: '2026-11-20' }] });
+  const r = importarCartera(db, mas, {});
+  assert.equal(r.clientes, 0);
+  assert.equal(r.prestamos, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM prestamos').get().n, 2);
+  assert.equal(db.prepare('SELECT SUM(pagado_cents) AS s FROM cuotas').get().s, 5_000);
 });

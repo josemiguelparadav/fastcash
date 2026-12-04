@@ -10,7 +10,7 @@
 
 <div class="rejilla rejilla-kpi">
   <div class="kpi"><div class="etiqueta">Monto otorgado</div><div class="valor"><%= dinero(p.monto_cents) %></div><div class="sub"><%= p.descripcion || '' %></div></div>
-  <div class="kpi"><div class="etiqueta">Cuota</div><div class="valor"><%= dinero(p.cuota_cents) %></div><div class="sub"><%= p.plazo %> cuotas · <%= tasaTxt(p) %><%= p.sistema === 'plano' ? ' (sobre capital)' : '' %></div></div>
+  <div class="kpi"><div class="etiqueta">Cuota</div><div class="valor"><%= dinero(p.cuota_cents) %></div><div class="sub"><%= p.plazo %> cuotas · <%= tasaTxt(p) %><%= p.sistema !== 'frances' ? ' (sobre capital)' : '' %></div></div>
   <div class="kpi"><div class="etiqueta">Saldo</div><div class="valor"><%= dinero(saldo.totalCents) %></div><div class="sub">capital pendiente <%= dinero(saldo.capitalPendienteCents) %><%= saldo.moraCents ? " · mora " + dinero(saldo.moraCents) : "" %></div></div>
   <div class="kpi"><div class="etiqueta">Cartera</div><div class="valor" style="font-size:1.1rem"><%= p.cartera || 'Sin cartera' %></div><div class="sub"><%= p.inversionista ? p.inversionista + ' · ' + p.rendimiento_mensual + '% mensual' : '' %></div></div>
 </div>
@@ -35,6 +35,20 @@
 
 <div class="rejilla rejilla-2">
   <div>
+    <% if (p.estado !== 'pagado' && p.sistema === 'interes') { %>
+    <div class="tarjeta formulario">
+      <h2>Devolvió el capital</h2>
+      <p class="sub">Crédito de solo interés: cobra el capital (<%= dinero(p.monto_cents) %>) más los intereses pendientes y cierra el crédito.</p>
+      <form method="post" action="/admin/prestamos/<%= p.id %>/devolver-capital">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <div class="fila">
+          <div class="campo"><label for="fecha_cap">Fecha</label><input id="fecha_cap" name="fecha" type="date" value="<%= hoy %>" max="<%= hoy %>"></div>
+          <div class="campo"><label for="metodo_cap">Método</label><select id="metodo_cap" name="metodo"><% METODOS.forEach(m => { %><option value="<%= m %>"><%= METODOS_PAGO[m] %></option><% }) %></select></div>
+        </div>
+        <button class="btn" type="submit">Cobrar capital y cerrar</button>
+      </form>
+    </div>
+    <% } %>
     <% if (p.estado !== 'pagado') { %>
     <div class="tarjeta formulario">
       <h2>Registrar otro monto</h2>
@@ -69,7 +83,7 @@
       <dl class="datos">
         <dt>Desembolso</dt><dd><%= fecha(p.fecha_desembolso) %></dd>
         <dt>Primera cuota</dt><dd><%= fecha(p.fecha_primera_cuota) %></dd>
-        <dt>Sistema</dt><dd><%= p.sistema === 'plano' ? 'Interés plano sobre capital' : 'Cuota fija (francés)' %></dd>
+        <dt>Sistema</dt><dd><%= SISTEMAS[p.sistema] %></dd>
         <dt>Total a pagar</dt><dd><%= dinero(cuotas.reduce((t, c) => t + c.monto_cents, 0)) %></dd>
       </dl>
       <form method="post" action="/admin/prestamos/<%= p.id %>/cartera">

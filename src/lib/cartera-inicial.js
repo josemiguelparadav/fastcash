@@ -3,7 +3,8 @@
 // Origen, en este orden:
 //   1. Variable de entorno CARTERA_JSON: el contenido de cartera.json (texto JSON o en base64).
 //   2. Archivo en CARTERA_PATH, /etc/secrets/cartera.json (Render → Secret Files) o datos/cartera.json.
-// Solo se ejecuta si la base no tiene ningún cliente, así nunca pisa datos ni ajustes cargados después.
+// Se ejecuta en cada arranque pero es idempotente: solo agrega clientes y créditos que falten (nunca
+// modifica ni borra lo registrado). Los ajustes del archivo se aplican solo si la base estaba vacía.
 // Los PDFs del expediente se buscan junto al archivo (o en CARTERA_DOCS); si no están, se avisa.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -25,7 +26,7 @@ function leerOrigen(env = process.env) {
 }
 
 function cargarCarteraInicial(db, { env = process.env, log = console.log } = {}) {
-  if (db.prepare('SELECT COUNT(*) AS n FROM clientes').get().n > 0) return null;
+  const vacia = db.prepare('SELECT COUNT(*) AS n FROM clientes').get().n === 0;
   let o;
   try {
     o = leerOrigen(env);
@@ -35,6 +36,7 @@ function cargarCarteraInicial(db, { env = process.env, log = console.log } = {})
   }
   if (!o) return null;
   const adminId = db.prepare("SELECT id FROM usuarios WHERE rol = 'admin' ORDER BY id LIMIT 1").get()?.id ?? null;
+  if (!vacia) delete o.datos.configuracion;
   const r = importarCartera(db, o.datos, {
     adminId,
     buscarArchivo: (nombre) => {
@@ -44,7 +46,7 @@ function cargarCarteraInicial(db, { env = process.env, log = console.log } = {})
     },
     avisar: (m) => log('  ! ' + m),
   });
-  log(`Cartera inicial cargada desde ${o.origen}: ${r.clientes} clientes, ${r.prestamos} créditos, ${r.pagos} cuotas pagadas, ${r.documentos} documentos.`);
+  log(`Cartera desde ${o.origen}: ${r.clientes} clientes nuevos, ${r.prestamos} créditos nuevos, ${r.pagos} pagos, ${r.documentos} documentos.`);
   return r;
 }
 
