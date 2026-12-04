@@ -9,7 +9,7 @@ const svc = require('../src/lib/servicio');
 const fechas = require('../src/lib/fechas');
 
 const db = abrir(process.env.DB_PATH || path.join(__dirname, '..', 'data', 'fastcash.db'));
-asegurarAdmin(db);
+asegurarAdmin(db, { porDefecto: 'admin123' }); // solo para la demo local
 const adminId = db.prepare("SELECT id FROM usuarios WHERE rol = 'admin' ORDER BY id LIMIT 1").get().id;
 
 if (db.prepare('SELECT COUNT(*) AS n FROM clientes').get().n > 0) {

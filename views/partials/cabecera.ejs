@@ -26,6 +26,7 @@
         <a href="/admin/carteras" class="<%= act('/admin/carteras') %>">Carteras</a>
         <a href="/admin/solicitudes" class="<%= act('/admin/solicitudes') %>">Solicitudes</a>
         <a href="/admin/configuracion" class="<%= act('/admin/configuracion') %>">Ajustes</a>
+        <a href="/admin/usuarios" class="<%= act('/admin/usuarios') %>">Usuarios</a>
       <% } else { %>
         <a href="/mi-cuenta" class="<%= ruta !== '/mi-cuenta/solicitar' ? act('/mi-cuenta') : '' %>">Mi cuenta</a>
         <a href="/mi-cuenta/solicitar" class="<%= act('/mi-cuenta/solicitar') %>">Solicitar préstamo</a>
@@ -33,7 +34,7 @@
       <% if (usuario) { %>
         <form method="post" action="/logout">
           <input type="hidden" name="_csrf" value="<%= csrf %>">
-          <button type="submit" title="<%= usuario.email %>">Salir (<%= usuario.nombre.split(' ')[0] %>)</button>
+          <button type="submit" title="<%= usuario.email %>">Salir (<%= usuario.nombre.split(' ')[0] %><%= usuario.rol === 'admin' ? ' · Master' : '' %>)</button>
         </form>
       <% } %>
     </nav>

@@ -198,3 +198,44 @@ test('panel admin: cliente, crédito directo, cobranza, calendario, pago rápido
     assert.equal((await adm.get(r)).status, 200, r);
   }
 });
+
+test('usuarios master: primer arranque, crear masters y cambiar contraseña', async (t) => {
+  const db = abrir(':memory:');
+  const server = crearApp({ db, secreto: 'test' }).listen(0);
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  // Sin master, todo lleva a /configurar (no hay clave por defecto)
+  const anon = cliente(base);
+  assert.equal((await anon.get('/')).location, '/configurar');
+  assert.equal((await anon.get('/login')).location, '/configurar');
+  assert.equal((await anon.post('/configurar', { nombre: 'Bruna', email: 'bruna@test.com', password: 'corta', password2: 'corta' })).status, 400);
+  const cfg = await anon.post('/configurar', { nombre: 'Bruna Alvarez', email: 'Bruna@Test.com', password: 'claveSegura1', password2: 'claveSegura1' });
+  assert.equal(cfg.location, '/admin');
+  const pan = await anon.get('/admin');
+  assert.equal(pan.status, 200);
+  assert.match(pan.html, /Master/);
+  // Ya existe: /configurar no permite crear otro
+  const otro = cliente(base);
+  assert.equal((await otro.get('/configurar')).location, '/login');
+  assert.equal((await otro.get('/')).status, 200);
+
+  // Un master crea otro master
+  assert.equal((await anon.get('/admin/usuarios')).status, 200);
+  assert.equal((await anon.post('/admin/usuarios', { nombre: 'Socio Uno', email: 'bruna@test.com', password: 'claveSocio1', password2: 'claveSocio1' })).status, 400);
+  assert.equal((await anon.post('/admin/usuarios', { nombre: 'Socio Uno', email: 'socio@test.com', password: 'claveSocio1', password2: 'claveSocio1' })).location, '/admin/usuarios');
+  const socio = cliente(base);
+  assert.equal((await socio.post('/login', { email: 'socio@test.com', password: 'claveSocio1' })).location, '/admin');
+
+  // Cambiar mi contraseña
+  assert.equal((await socio.post('/admin/usuarios/clave', { actual: 'mala', password: 'nuevaClave9', password2: 'nuevaClave9' }, '/admin/usuarios')).status, 400);
+  assert.equal((await socio.post('/admin/usuarios/clave', { actual: 'claveSocio1', password: 'nuevaClave9', password2: 'nuevaClave9' }, '/admin/usuarios')).location, '/admin/usuarios');
+  assert.equal((await cliente(base).post('/login', { email: 'socio@test.com', password: 'claveSocio1' })).status, 401);
+  assert.equal((await cliente(base).post('/login', { email: 'socio@test.com', password: 'nuevaClave9' })).location, '/admin');
+
+  // Quitar acceso a otro master (no a uno mismo)
+  const socioId = db.prepare("SELECT id FROM usuarios WHERE email = 'socio@test.com'").get().id;
+  await anon.post(`/admin/usuarios/${socioId}/eliminar`, {}, '/admin/usuarios');
+  assert.equal((await cliente(base).post('/login', { email: 'socio@test.com', password: 'nuevaClave9' })).status, 401);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM usuarios WHERE rol = 'admin'").get().n, 1);
+});

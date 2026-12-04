@@ -31,14 +31,46 @@ function autenticar(db, email, password) {
   return { id: u.id, nombre: u.nombre, email: u.email, rol: u.rol };
 }
 
-/** Crea el administrador inicial si no existe ninguno. */
-function asegurarAdmin(db) {
-  const hay = db.prepare("SELECT COUNT(*) AS n FROM usuarios WHERE rol = 'admin'").get().n;
-  if (hay > 0) return;
+function hayMaster(db) {
+  return db.prepare("SELECT COUNT(*) AS n FROM usuarios WHERE rol = 'admin'").get().n > 0;
+}
+
+/**
+ * Crea el usuario master inicial solo si se definió ADMIN_PASSWORD (o una clave por defecto, p. ej. la demo).
+ * Si no, la primera persona que abre la app crea su propia cuenta master en /configurar.
+ */
+function asegurarAdmin(db, { porDefecto } = {}) {
+  if (hayMaster(db)) return true;
+  const password = process.env.ADMIN_PASSWORD || porDefecto;
+  if (!password) {
+    console.log('No hay usuario master: la primera persona que abra la app lo creará en /configurar.');
+    return false;
+  }
   const email = process.env.ADMIN_EMAIL || 'admin@fastcash.local';
-  const password = process.env.ADMIN_PASSWORD || 'admin123';
-  crearUsuario(db, { nombre: 'Administrador', email, password, rol: 'admin' });
-  console.log(`Administrador creado: ${email}${process.env.ADMIN_PASSWORD ? '' : ' / admin123  (¡cámbialo!)'}`);
+  crearUsuario(db, { nombre: 'Master', email, password, rol: 'admin' });
+  console.log(`Usuario master creado: ${email}${process.env.ADMIN_PASSWORD ? '' : ` / ${password}  (¡cámbiala!)`}`);
+  return true;
+}
+
+/** Valida los datos de un usuario master nuevo. */
+function validarMaster(db, { nombre, email, password, password2 }) {
+  const errores = [];
+  if (!nombre || nombre.trim().length < 3) errores.push('Ingresa el nombre completo.');
+  if (!email || !EMAIL_RE.test(email)) errores.push('Ingresa un correo válido.');
+  else if (db.prepare('SELECT 1 FROM usuarios WHERE email = ?').get(email.toLowerCase())) errores.push('Ya existe un usuario con ese correo.');
+  errores.push(...validarClave(password, password2));
+  return errores;
+}
+
+function validarClave(password, password2) {
+  const errores = [];
+  if (!password || password.length < 8) errores.push('La contraseña debe tener al menos 8 caracteres.');
+  if (password !== password2) errores.push('Las contraseñas no coinciden.');
+  return errores;
+}
+
+function cambiarClave(db, usuarioId, password) {
+  db.prepare('UPDATE usuarios SET password_hash = ? WHERE id = ?').run(bcrypt.hashSync(password, 10), usuarioId);
 }
 
 function validarRegistro({ nombre, email, password, password2, documento, telefono }) {
@@ -52,4 +84,4 @@ function validarRegistro({ nombre, email, password, password2, documento, telefo
   return errores;
 }
 
-module.exports = { crearUsuario, registrarCliente, autenticar, asegurarAdmin, validarRegistro };
+module.exports = { crearUsuario, registrarCliente, autenticar, asegurarAdmin, hayMaster, validarMaster, validarClave, cambiarClave, validarRegistro };

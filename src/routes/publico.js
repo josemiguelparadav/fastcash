@@ -1,6 +1,6 @@
 'use strict';
 const express = require('express');
-const { autenticar, registrarCliente, validarRegistro } = require('../lib/usuarios');
+const { autenticar, registrarCliente, validarRegistro, crearUsuario, hayMaster, validarMaster } = require('../lib/usuarios');
 
 const router = express.Router();
 
@@ -32,6 +32,22 @@ router.post('/login', (req, res) => {
     return res.status(401).render('login', { titulo: 'Ingresar', error: 'Correo o contraseña incorrectos.', email: req.body.email || '' });
   }
   iniciarSesion(req, res, usuario);
+});
+
+// Primer arranque: la primera persona crea su cuenta master (no hay clave por defecto).
+router.get('/configurar', (req, res) => {
+  if (hayMaster(req.app.get('db'))) return res.redirect('/login');
+  res.render('configurar', { titulo: 'Crear usuario master', errores: [], datos: {} });
+});
+
+router.post('/configurar', (req, res) => {
+  const db = req.app.get('db');
+  if (hayMaster(db)) return res.redirect('/login');
+  const datos = { nombre: (req.body.nombre || '').trim(), email: (req.body.email || '').trim().toLowerCase() };
+  const errores = validarMaster(db, { ...datos, password: req.body.password, password2: req.body.password2 });
+  if (errores.length) return res.status(400).render('configurar', { titulo: 'Crear usuario master', errores, datos });
+  const id = crearUsuario(db, { ...datos, password: req.body.password, rol: 'admin' });
+  iniciarSesion(req, res, { id, nombre: datos.nombre, email: datos.email, rol: 'admin' });
 });
 
 router.get('/registro', (req, res) => res.render('registro', { titulo: 'Crear cuenta', errores: [], datos: {} }));

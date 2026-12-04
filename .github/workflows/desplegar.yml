@@ -2,7 +2,7 @@
 # Requiere en GitHub → Settings → Secrets and variables → Actions:
 #   GCP_PROJECT_ID  id del proyecto de Firebase
 #   GCP_SA_KEY      clave JSON de una cuenta de servicio con permisos de despliegue
-#   ADMIN_PASSWORD  contraseña del administrador inicial
+# Opcional: ADMIN_PASSWORD (si no se define, la primera visita crea el usuario master en /configurar)
 #   SESSION_SECRET  texto largo y aleatorio para las sesiones
 # Opcional: ADMIN_EMAIL
 name: Desplegar en Firebase

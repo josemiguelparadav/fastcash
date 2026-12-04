@@ -8,6 +8,7 @@ const { ETIQUETAS_FRECUENCIA } = require('./lib/amortizacion');
 const { TIPOS_EMPLEO } = require('./lib/scoring');
 const fechas = require('./lib/fechas');
 const contacto = require('./lib/contacto');
+const { hayMaster } = require('./lib/usuarios');
 
 function crearApp({ db, secreto = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex') }) {
   const app = express();
@@ -95,6 +96,14 @@ function crearApp({ db, secreto = process.env.SESSION_SECRET || crypto.randomByt
       if (!ok) return res.status(403).render('error', { titulo: 'Sesión expirada', mensaje: 'El formulario expiró. Vuelve a intentarlo.' });
     }
     next();
+  });
+
+  // Primer arranque: mientras no exista ningún usuario master, todo lleva a crearlo.
+  let masterListo = false;
+  app.use((req, res, next) => {
+    if (masterListo || req.path === '/configurar') return next();
+    if (hayMaster(db)) { masterListo = true; return next(); }
+    res.redirect('/configurar');
   });
 
   app.use('/', require('./routes/publico'));
