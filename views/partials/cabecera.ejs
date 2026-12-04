@@ -42,6 +42,9 @@
 </header>
 <main>
 <div class="contenedor">
+<% if (avisoAlmacen && usuario && usuario.rol === 'admin') { %>
+  <div class="aviso aviso-error" role="alert"><strong>⚠️ Tus datos no se están guardando.</strong> <%= avisoAlmacen %></div>
+<% } %>
 <% if (flash) { %>
   <div class="aviso aviso-<%= flash.tipo === 'ok' ? 'ok' : 'error' %>" role="status"><%= flash.mensaje %></div>
 <% } %>

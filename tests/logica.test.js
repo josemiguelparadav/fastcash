@@ -197,3 +197,10 @@ test('importar: a un cliente existente le agrega solo los créditos nuevos y pag
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM prestamos').get().n, 2);
   assert.equal(db.prepare('SELECT SUM(pagado_cents) AS s FROM cuotas').get().s, 5_000);
 });
+
+test('almacén: avisa si en Render la base no está en un disco persistente', () => {
+  const { avisoAlmacen, resolverRutas } = require('../src/lib/almacen');
+  assert.equal(avisoAlmacen('/tmp/x.db', {}), null); // fuera de Render no avisa
+  assert.match(avisoAlmacen('/opt/render/project/src/data/fastcash.db', { RENDER: 'true' }), /BORRA/);
+  assert.equal(resolverRutas({ DB_PATH: '/var/data/a.db' }).db, '/var/data/a.db');
+});

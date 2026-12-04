@@ -37,4 +37,15 @@ router.post('/', (req, res) => {
   res.redirect('/admin/configuracion');
 });
 
+// Respaldo: descarga una copia completa de la base (clientes, créditos, pagos, usuarios).
+router.get('/respaldo', (req, res) => {
+  const os = require('node:os');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fc-resp-')), 'fastcash.db');
+  req.app.get('db').exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
+  const nombre = `fastcash-respaldo-${new Date().toISOString().slice(0, 10)}.db`;
+  res.download(tmp, nombre, () => fs.rmSync(path.dirname(tmp), { recursive: true, force: true }));
+});
+
 module.exports = router;

@@ -11,7 +11,7 @@ const contacto = require('./lib/contacto');
 const { hayMaster } = require('./lib/usuarios');
 const { AlmacenSqlite } = require('./lib/sesiones');
 
-function crearApp({ db, secreto = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex') }) {
+function crearApp({ db, secreto = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'), avisoAlmacen = null }) {
   const app = express();
   app.set('view engine', 'ejs');
   app.set('views', path.join(__dirname, '..', 'views'));
@@ -71,6 +71,7 @@ function crearApp({ db, secreto = process.env.SESSION_SECRET || crypto.randomByt
     const fmt = new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     res.locals.config = config;
     res.locals.usuario = req.session.usuario || null;
+    res.locals.avisoAlmacen = avisoAlmacen;
     res.locals.csrf = req.session.csrf;
     res.locals.ruta = req.path;
     res.locals.hoyStr = fechas.hoy();
