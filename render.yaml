@@ -1,11 +1,11 @@
 # Render (render.com) → New → Blueprint → elegir este repositorio.
-# Plan gratis: la app se apaga sin uso y al reiniciar pierde los datos (sirve para probar).
-# Para guardar datos: plan Starter + disco montado en /var/data (ver comentarios abajo).
+# Plan pago (Starter o superior) con disco en /var/data: la base y los documentos se conservan
+# entre reinicios y despliegues. Si tu servicio está en un plan mayor, cambia "plan" a ese plan.
 services:
   - type: web
     name: fastcash
     runtime: node
-    plan: free
+    plan: starter
     region: oregon
     buildCommand: npm ci
     startCommand: npm start
@@ -24,9 +24,11 @@ services:
         value: "1"
       - key: COOKIE_SECURE
         value: "1"
-    # Con plan starter, descomentar para conservar la base y los documentos:
-    # disk:
-    #   name: datos
-    #   mountPath: /var/data
-    #   sizeGB: 1
-    # y agregar DB_PATH=/var/data/fastcash.db y DOCS_PATH=/var/data/documentos
+      - key: DB_PATH
+        value: /var/data/fastcash.db
+      - key: DOCS_PATH
+        value: /var/data/documentos
+    disk:
+      name: datos
+      mountPath: /var/data
+      sizeGB: 1
