@@ -1,0 +1,83 @@
+<%- include('../partials/cabecera') %>
+<% const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+   const nombreMes = (m) => `${MESES[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
+   const ETQ = { pagado: ['etq-pagado', 'Pagado'], parcial: ['etq-activo', 'Parcial'], pendiente: ['etq-en_mora', 'Pendiente'], por_venir: ['', 'Por venir'], adelantado: ['etq-pagado', 'Adelantado'] }; %>
+<div class="cabecera-pagina">
+  <div><h1 style="margin:0">Cierre mensual · <%= cartera.nombre %></h1>
+    <div class="texto-2">Inversionista: <strong><%= cartera.inversionista || 'sin nombre' %></strong> · rendimiento <%= cartera.rendimiento_mensual %>% mensual sobre el monto otorgado<%= totales.primer_mes ? ` · desde ${nombreMes(totales.primer_mes)}` : '' %></div></div>
+  <div class="acciones no-imprimir">
+    <a class="btn btn-sec" href="/admin/carteras">← Carteras</a>
+    <button class="btn btn-sec" type="button" onclick="window.print()">Imprimir</button>
+  </div>
+</div>
+
+<div class="rejilla rejilla-kpi">
+  <div class="kpi"><div class="etiqueta">Pagado al inversionista</div><div class="valor" style="color:var(--ok)"><%= dinero(totales.pagado) %></div><div class="sub">desde el primer préstamo hasta hoy</div></div>
+  <div class="kpi <%= totales.vencido_por_pagar ? 'alerta' : '' %>"><div class="etiqueta">Por pagarle (meses vencidos)</div><div class="valor"><%= dinero(totales.vencido_por_pagar) %></div><div class="sub">hasta este mes incluido</div></div>
+  <div class="kpi"><div class="etiqueta">Por venir</div><div class="valor"><%= dinero(totales.por_venir) %></div><div class="sub">meses siguientes</div></div>
+  <div class="kpi"><div class="etiqueta">Total que le corresponde</div><div class="valor"><%= dinero(totales.inversionista) %></div><div class="sub">de lo ya cobrado a clientes: <%= dinero(totales.cobrado) %></div></div>
+</div>
+
+<% if (!meses.length) { %><p class="vacio">Esta cartera todavía no tiene créditos.</p><% } else { %>
+<div class="tarjeta tabla-wrap">
+  <table>
+    <thead><tr>
+      <th>Mes</th><th class="num">Cuotas</th><th class="num">Cobro a clientes</th><th class="num">Cobrado</th>
+      <th class="num">Le toca al inversionista</th><th class="num">Pagado</th><th class="num">Por pagar</th><th class="num">Acumulado pagado</th><th>Estado</th>
+    </tr></thead>
+    <tbody>
+    <% meses.forEach(f => { const e = ETQ[f.estado]; %>
+      <tr id="m-<%= f.mes %>" style="<%= f.mes === hoy.slice(0, 7) ? 'background:var(--fondo)' : '' %>">
+        <td><strong><%= nombreMes(f.mes) %></strong><%= f.mes === hoy.slice(0, 7) ? ' (este mes)' : '' %></td>
+        <td class="num"><%= f.cuotas %></td>
+        <td class="num"><%= dinero(f.cobro_esperado) %></td>
+        <td class="num"><%= dinero(f.cobrado) %></td>
+        <td class="num"><strong><%= dinero(f.inversionista) %></strong></td>
+        <td class="num" style="color:var(--ok)"><%= f.pagado ? dinero(f.pagado) : '—' %></td>
+        <td class="num"><%= f.por_pagar ? dinero(f.por_pagar) : '—' %></td>
+        <td class="num"><%= dinero(f.acumulado) %></td>
+        <td><span class="etq <%= e[0] %>"><%= e[1] %></span></td>
+      </tr>
+      <tr class="no-imprimir"><td colspan="9" style="padding-top:0">
+        <details class="plegable"><summary class="pequeno">Pagos de <%= nombreMes(f.mes) %><%= f.pagos.length ? ` (${f.pagos.length})` : '' %></summary>
+          <% f.pagos.forEach(g => { %>
+            <div class="pequeno" style="display:flex;gap:8px;align-items:center;margin:4px 0">
+              <span><%= fecha(g.fecha) %> · <strong><%= dinero(g.monto_cents) %></strong><%= g.metodo ? ' · ' + g.metodo : '' %><%= g.nota ? ' · ' + g.nota : '' %></span>
+              <form method="post" action="/admin/carteras/<%= cartera.id %>/cierre/pagos/<%= g.id %>/eliminar" onsubmit="return confirm('¿Eliminar este pago al inversionista?')">
+                <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-sm btn-sec" type="submit">Eliminar</button>
+              </form>
+            </div>
+          <% }) %>
+          <form method="post" action="/admin/carteras/<%= cartera.id %>/cierre/pagos" class="formulario" style="margin-top:6px">
+            <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="mes" value="<%= f.mes %>">
+            <div class="fila">
+              <div class="campo"><label>Monto pagado al inversionista</label><input name="monto" type="number" step="0.01" min="0.01" required value="<%= f.por_pagar ? num(f.por_pagar) : '' %>"></div>
+              <div class="campo"><label>Fecha</label><input name="fecha" type="date" value="<%= hoy %>"></div>
+              <div class="campo"><label>Método</label><select name="metodo"><option>Transferencia</option><option>Efectivo</option><option>QR</option></select></div>
+              <div class="campo"><label>Nota</label><input name="nota" maxlength="200"></div>
+            </div>
+            <button class="btn btn-sm" type="submit">Registrar pago de <%= nombreMes(f.mes) %></button>
+          </form>
+        </details>
+      </td></tr>
+    <% }) %>
+    </tbody>
+    <tfoot><tr>
+      <th>Total</th><th class="num"><%= meses.reduce((t, f) => t + f.cuotas, 0) %></th>
+      <th class="num"><%= dinero(meses.reduce((t, f) => t + f.cobro_esperado, 0)) %></th>
+      <th class="num"><%= dinero(meses.reduce((t, f) => t + f.cobrado, 0)) %></th>
+      <th class="num"><%= dinero(totales.inversionista) %></th><th class="num"><%= dinero(totales.pagado) %></th>
+      <th class="num"><%= dinero(totales.vencido_por_pagar + totales.por_venir) %></th><th></th><th></th>
+    </tr></tfoot>
+  </table>
+</div>
+<div class="tarjeta no-imprimir">
+  <h2>Poner al día el historial</h2>
+  <p class="sub">Si ya le venías pagando al inversionista antes de usar el sistema, esto marca como <strong>pagados</strong> todos los meses anteriores a este que tengan saldo, con el monto que le correspondía. Después puedes corregir cualquier mes.</p>
+  <form method="post" action="/admin/carteras/<%= cartera.id %>/cierre/al-dia" onsubmit="return confirm('¿Marcar como pagados todos los meses anteriores a este?')">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <button class="btn btn-sec" type="submit">Marcar meses anteriores como pagados</button>
+  </form>
+</div>
+<% } %>
+<%- include('../partials/pie') %>

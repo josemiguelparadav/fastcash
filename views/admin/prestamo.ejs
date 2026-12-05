@@ -1,6 +1,6 @@
 <%- include('../partials/cabecera') %>
 <div class="cabecera-pagina">
-  <div><h1 style="margin:0">Crédito #<%= p.id %> <span class="etq etq-<%= p.estado %>"><%= p.estado === 'en_mora' ? 'En mora' : p.estado === 'pagado' ? 'Pagado' : 'Activo' %></span></h1>
+  <div><h1 style="margin:0">Crédito #<%= p.id %> <span class="etq etq-<%= p.estado %>"><%= ESTADOS[p.estado] %></span></h1>
     <div class="texto-2"><a href="/admin/clientes/<%= p.cliente_id %>"><%= p.nombre %></a> · CI <%= p.ci || '—' %><%= p.institucion ? ' · ' + p.institucion : '' %></div></div>
   <div class="acciones">
     <%- include('../partials/contacto', { cl: { id: p.cliente_id, telefono: p.telefono, email: p.email }, cuota: cuotas.find(c => c.estado !== 'pagada') }) %>
@@ -36,17 +36,18 @@
 
 <div class="rejilla rejilla-2">
   <div>
-    <% if (p.estado !== 'pagado' && p.sistema === 'interes') { %>
+    <% if (p.estado !== 'pagado') { %>
     <div class="tarjeta formulario">
-      <h2>Devolvió el capital</h2>
-      <p class="sub">Crédito de solo interés: cobra el capital (<%= dinero(p.monto_cents) %>) más los intereses pendientes y cierra el crédito.</p>
-      <form method="post" action="/admin/prestamos/<%= p.id %>/devolver-capital">
+      <h2>Cancelar totalmente</h2>
+      <p class="sub">Para cancelar hoy, el cliente debe <strong><%= dinero(cancelacion) %></strong><%= p.sistema === 'interes' ? ' (capital + intereses pendientes)' : ' (todas las cuotas que faltan)' %>. Si le haces un descuento, pon el monto que paga: la diferencia se perdona y el crédito queda <strong>Cancelado totalmente</strong>.</p>
+      <form method="post" action="/admin/prestamos/<%= p.id %>/cancelar">
         <input type="hidden" name="_csrf" value="<%= csrf %>">
         <div class="fila">
-          <div class="campo"><label for="fecha_cap">Fecha</label><input id="fecha_cap" name="fecha" type="date" value="<%= hoy %>" max="<%= hoy %>"></div>
-          <div class="campo"><label for="metodo_cap">Método</label><select id="metodo_cap" name="metodo"><% METODOS.forEach(m => { %><option value="<%= m %>"><%= METODOS_PAGO[m] %></option><% }) %></select></div>
+          <div class="campo"><label for="monto_can">Monto que paga (<%= config.moneda %>)</label><input id="monto_can" name="monto" type="number" step="0.01" min="0" max="<%= num(cancelacion) %>" value="<%= num(cancelacion) %>" required></div>
+          <div class="campo"><label for="fecha_can">Fecha</label><input id="fecha_can" name="fecha" type="date" value="<%= hoy %>" max="<%= hoy %>"></div>
+          <div class="campo"><label for="metodo_can">Método</label><select id="metodo_can" name="metodo"><% METODOS.forEach(m => { %><option value="<%= m %>"><%= METODOS_PAGO[m] %></option><% }) %></select></div>
         </div>
-        <button class="btn" type="submit">Cobrar capital y cerrar</button>
+        <button class="btn" type="submit">Cancelar totalmente</button>
       </form>
     </div>
     <% } %>

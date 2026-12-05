@@ -6,6 +6,7 @@
 <div class="tarjeta">
   <div class="cabecera-pagina" style="margin-bottom:8px"><h2 style="margin:0"><%= c.nombre %><%= c.inversionista ? ' · ' + c.inversionista : '' %> <% if (!c.activa) { %><span class="etq etq-rechazada">Inactiva</span><% } %></h2>
     <div class="acciones"><a class="btn btn-sm" href="/admin/creditos/nuevo?cartera=<%= c.id %>">+ Cliente / crédito en esta cartera</a>
+    <a class="btn btn-sm btn-sec" href="/admin/carteras/<%= c.id %>/cierre">Cierre mensual</a>
     <a class="btn btn-sm btn-sec" href="/admin/prestamos?cartera=<%= c.id %>">Ver créditos</a></div></div>
   <div class="rejilla rejilla-kpi">
     <div class="kpi"><div class="etiqueta">Colocado</div><div class="valor"><%= dinero(c.colocado) %></div><div class="sub"><%= c.prestamos %> créditos</div></div>

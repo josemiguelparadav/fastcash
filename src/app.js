@@ -101,6 +101,7 @@ function crearApp({ db, secreto = process.env.SESSION_SECRET || crypto.randomByt
     res.locals.diasEntre = fechas.diasEntre;
     res.locals.tasaTxt = (p) => `${Number(p.tasa)}% ${p.sistema === 'frances' ? 'anual' : 'mensual'}`;
     res.locals.SISTEMAS = SISTEMAS;
+    res.locals.ESTADOS = { activo: 'Activo', en_mora: 'En mora', pagado: 'Cancelado totalmente' };
     res.locals.METODOS_PAGO = { efectivo: 'Efectivo', transferencia: 'Transferencia', qr: 'QR', debito_automatico: 'Débito automático', descuento_planilla: 'Descuento por planilla' };
     res.locals.FRECUENCIAS = ETIQUETAS_FRECUENCIA;
     res.locals.TIPOS_EMPLEO = TIPOS_EMPLEO;

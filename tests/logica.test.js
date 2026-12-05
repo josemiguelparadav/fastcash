@@ -204,3 +204,44 @@ test('almacén: avisa si en Render la base no está en un disco persistente', ()
   assert.match(avisoAlmacen('/opt/render/project/src/data/fastcash.db', { RENDER: 'true' }), /BORRA/);
   assert.equal(resolverRutas({ DB_PATH: '/var/data/a.db' }).db, '/var/data/a.db');
 });
+
+test('cancelado totalmente: cobra todo o con descuento y cierra el crédito', () => {
+  const { abrir } = require('../src/db');
+  const svc = require('../src/lib/servicio');
+  const db = abrir(':memory:');
+  const cl = svc.crearCliente(db, { nombre: 'Cliente Ficticio' });
+  const a = svc.crearPrestamo(db, { clienteId: cl, sistema: 'plano', montoCents: 400_000, tasa: 10, plazo: 4, fechaDesembolso: '2026-06-01', fechaPrimeraCuota: '2026-07-01' });
+  assert.equal(svc.montoCancelacion(db, a, '2026-06-15'), 560_000);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM pagos').get().n, 0); // la simulación no cambia nada
+  const r = svc.cancelarTotalmente(db, a, { montoCents: 500_000, fecha: '2026-06-15' });
+  assert.equal(r.condonado, 60_000);
+  assert.equal(db.prepare('SELECT estado FROM prestamos WHERE id = ?').get(a).estado, 'pagado');
+  assert.equal(db.prepare('SELECT SUM(capital_cents) AS s FROM cuotas WHERE prestamo_id = ?').get(a).s, 400_000); // se perdona interés primero
+
+  const b = svc.crearPrestamo(db, { clienteId: cl, sistema: 'interes', montoCents: 600_000, tasa: 10, plazo: 12, fechaDesembolso: '2026-06-01', fechaPrimeraCuota: '2026-07-01' });
+  assert.equal(svc.montoCancelacion(db, b, '2026-07-20'), 600_000 + 60_000 + 60_000); // jul vencido + ago en curso + capital
+  svc.cancelarTotalmente(db, b, { fecha: '2026-07-20' });
+  assert.equal(db.prepare('SELECT estado FROM prestamos WHERE id = ?').get(b).estado, 'pagado');
+});
+
+test('cierre mensual del inversionista: corresponde, pagado y por venir', () => {
+  const { abrir } = require('../src/db');
+  const svc = require('../src/lib/servicio');
+  const db = abrir(':memory:');
+  const ca = Number(db.prepare("INSERT INTO carteras (nombre, inversionista, rendimiento_mensual) VALUES ('C', 'Inv', 5)").run().lastInsertRowid);
+  const cl = svc.crearCliente(db, { nombre: 'Cliente Ficticio' });
+  const p = svc.crearPrestamo(db, { clienteId: cl, carteraId: ca, sistema: 'plano', montoCents: 400_000, tasa: 10, plazo: 4, fechaDesembolso: '2026-09-10', fechaPrimeraCuota: '2026-10-01' });
+  svc.pagarCuota(db, db.prepare('SELECT id FROM cuotas WHERE prestamo_id = ? AND numero = 2').get(p).id, { fecha: '2026-11-01' });
+  svc.registrarPagoInversionista(db, ca, { mes: '2026-10', montoCents: 120_000, fecha: '2026-10-05' });
+  const c = svc.cierreCartera(db, ca, '2026-12-05');
+  assert.deepEqual(c.meses.map((m) => m.mes), ['2026-10', '2026-11', '2026-12', '2027-01']);
+  assert.equal(c.meses[0].inversionista, 120_000); // 1.000 capital + 5% de 4.000
+  assert.equal(c.meses[0].estado, 'pagado');
+  assert.equal(c.meses[1].estado, 'pendiente');
+  assert.equal(c.meses[3].estado, 'por_venir');
+  assert.equal(c.totales.pagado, 120_000);
+  assert.equal(c.totales.vencido_por_pagar, 240_000);
+  assert.equal(c.totales.por_venir, 120_000);
+  assert.equal(svc.ponerAlDiaInversionista(db, ca, { hasta: '2026-12' }), 1);
+  assert.equal(svc.cierreCartera(db, ca, '2026-12-05').totales.pagado, 240_000);
+});

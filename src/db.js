@@ -182,6 +182,19 @@ CREATE TABLE IF NOT EXISTS configuracion (
 
 CREATE INDEX IF NOT EXISTS idx_clientes_ci ON clientes(ci);
 CREATE INDEX IF NOT EXISTS idx_solicitudes_cliente ON solicitudes(cliente_id);
+-- Pagos hechos al inversionista de una cartera (cierre mensual).
+CREATE TABLE IF NOT EXISTS pagos_inversionista (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  cartera_id INTEGER NOT NULL REFERENCES carteras(id),
+  mes TEXT NOT NULL,               -- 'AAAA-MM' al que corresponde el pago
+  monto_cents INTEGER NOT NULL,
+  fecha TEXT NOT NULL,
+  metodo TEXT,
+  nota TEXT,
+  registrado_por INTEGER REFERENCES usuarios(id),
+  creado_en TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_prestamos_cliente ON prestamos(cliente_id);
 CREATE INDEX IF NOT EXISTS idx_prestamos_cartera ON prestamos(cartera_id);
 CREATE INDEX IF NOT EXISTS idx_cuotas_prestamo ON cuotas(prestamo_id);

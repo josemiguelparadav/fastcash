@@ -242,6 +242,7 @@ function eliminarCartera(db, carteraId, { eliminarCreditos = false } = {}) {
     const ids = db.prepare('SELECT id FROM prestamos WHERE cartera_id = ?').all(carteraId).map((r) => r.id);
     if (eliminarCreditos) for (const id of ids) eliminarPrestamo(db, id);
     else db.prepare('UPDATE prestamos SET cartera_id = NULL WHERE cartera_id = ?').run(carteraId);
+    db.prepare('DELETE FROM pagos_inversionista WHERE cartera_id = ?').run(carteraId);
     db.prepare('DELETE FROM carteras WHERE id = ?').run(carteraId);
     return ids.length;
   });
@@ -285,23 +286,165 @@ function montoHastaCuota(db, cuotaId) {
  * Crédito de solo interés: el cliente devuelve el capital. La primera cuota pendiente que aún no venció
  * (o la próxima) pasa a llevar el capital y se eliminan las cuotas de interés posteriores; luego se cobra todo lo adeudado.
  */
-function cancelarSoloInteres(db, prestamoId, { metodo, referencia, fecha, registradoPor } = {}) {
+/** Crédito de solo interés: pasa el capital a la cuota en curso y elimina las cuotas de interés futuras. */
+function reestructurarParaCancelar(db, p, fechaPago) {
+  if (p.sistema !== 'interes') return;
+  const pendientes = db.prepare("SELECT * FROM cuotas WHERE prestamo_id = ? AND estado != 'pagada' ORDER BY numero").all(p.id);
+  if (!pendientes.length) return;
+  const final = pendientes.find((c) => c.fecha_vencimiento >= fechaPago) || pendientes.at(-1);
+  db.prepare('UPDATE gestiones SET cuota_id = NULL WHERE cuota_id IN (SELECT id FROM cuotas WHERE prestamo_id = ? AND numero > ? AND pagado_cents = 0)').run(p.id, final.numero);
+  db.prepare('DELETE FROM cuotas WHERE prestamo_id = ? AND numero > ? AND pagado_cents = 0').run(p.id, final.numero);
+  db.prepare("UPDATE cuotas SET capital_cents = 0, monto_cents = interes_cents WHERE prestamo_id = ? AND numero < ? AND estado != 'pagada'").run(p.id, final.numero);
+  db.prepare('UPDATE cuotas SET capital_cents = ?, monto_cents = interes_cents + ? WHERE id = ?').run(p.monto_cents, p.monto_cents, final.id);
+  db.prepare('UPDATE prestamos SET plazo = ? WHERE id = ?').run(final.numero, p.id);
+}
+
+class Simulacion extends Error {}
+
+/** Monto para cancelar totalmente hoy (para mostrarlo antes de confirmar). No cambia nada. */
+function montoCancelacion(db, prestamoId, fecha = fechas.hoy()) {
+  let total = null;
+  try {
+    transaccion(db, () => {
+      const p = db.prepare('SELECT * FROM prestamos WHERE id = ?').get(prestamoId);
+      actualizarPrestamo(db, prestamoId, fecha);
+      reestructurarParaCancelar(db, p, fecha);
+      total = saldoPrestamo(db, prestamoId).totalCents;
+      throw new Simulacion();
+    });
+  } catch (e) {
+    if (!(e instanceof Simulacion)) throw e;
+  }
+  return total;
+}
+
+/**
+ * «Cancelado totalmente»: el cliente paga todo lo que debe y el crédito se cierra.
+ * Si paga menos (descuento/condonación), la diferencia se perdona: primero intereses, luego capital.
+ */
+function cancelarTotalmente(db, prestamoId, { montoCents, metodo, referencia, fecha, registradoPor } = {}) {
   const fechaPago = fecha || fechas.hoy();
   return transaccion(db, () => {
     const p = db.prepare('SELECT * FROM prestamos WHERE id = ?').get(prestamoId);
     if (!p) throw new ErrorNegocio('Préstamo no encontrado');
-    if (p.sistema !== 'interes') throw new ErrorNegocio('Solo aplica a créditos de solo interés');
-    if (p.estado === 'pagado') throw new ErrorNegocio('El préstamo ya está cancelado');
-    const pendientes = db.prepare("SELECT * FROM cuotas WHERE prestamo_id = ? AND estado != 'pagada' ORDER BY numero").all(prestamoId);
-    const final = pendientes.find((c) => c.fecha_vencimiento >= fechaPago) || pendientes.at(-1);
-    db.prepare('DELETE FROM cuotas WHERE prestamo_id = ? AND numero > ? AND pagado_cents = 0').run(prestamoId, final.numero);
-    db.prepare("UPDATE cuotas SET capital_cents = 0, monto_cents = interes_cents WHERE prestamo_id = ? AND numero < ? AND estado != 'pagada'").run(prestamoId, final.numero);
-    db.prepare('UPDATE cuotas SET capital_cents = ?, monto_cents = interes_cents + ? WHERE id = ?').run(p.monto_cents, p.monto_cents, final.id);
-    db.prepare('UPDATE prestamos SET plazo = ? WHERE id = ?').run(final.numero, prestamoId);
+    if (p.estado === 'pagado') throw new ErrorNegocio('El crédito ya está cancelado totalmente');
+    actualizarPrestamo(db, prestamoId, fechaPago);
+    reestructurarParaCancelar(db, p, fechaPago);
     const total = saldoPrestamo(db, prestamoId).totalCents;
-    registrarPago(db, prestamoId, { montoCents: total, metodo, referencia: referencia || 'Devolución del capital', fecha: fechaPago, registradoPor });
-    return total;
+    const monto = montoCents ?? total;
+    if (!(monto >= 0)) throw new ErrorNegocio('Monto inválido');
+    if (monto > total) throw new ErrorNegocio(`El monto supera lo adeudado (${(total / 100).toFixed(2)})`);
+    const condonado = total - monto;
+    const nota = referencia || `Cancelación total${condonado > 0 ? ` (descuento ${(condonado / 100).toFixed(2)})` : ''}`;
+    if (condonado > 0) {
+      // Se perdonan primero los intereses pendientes (de las últimas cuotas hacia atrás) y luego el capital.
+      let resto = condonado;
+      const pend = db.prepare("SELECT * FROM cuotas WHERE prestamo_id = ? AND estado != 'pagada' ORDER BY numero DESC").all(prestamoId);
+      const upd = db.prepare('UPDATE cuotas SET interes_cents = ?, capital_cents = ?, monto_cents = ?, mora_cents = ? WHERE id = ?');
+      for (const campo of ['mora', 'interes', 'capital']) {
+        for (const c of pend) {
+          if (resto <= 0) break;
+          const libre = campo === 'mora' ? c.mora_cents - c.mora_pagada_cents : Math.min(c[`${campo}_cents`], c.monto_cents - c.pagado_cents);
+          const quita = Math.min(libre, resto);
+          if (quita <= 0) continue;
+          resto -= quita;
+          if (campo === 'mora') c.mora_cents -= quita;
+          else { c[`${campo}_cents`] -= quita; c.monto_cents -= quita; }
+          upd.run(c.interes_cents, c.capital_cents, c.monto_cents, c.mora_cents, c.id);
+        }
+      }
+      // Cuotas que quedaron saldadas con lo ya pagado
+      db.prepare("UPDATE cuotas SET estado = 'pagada', fecha_pago = ? WHERE prestamo_id = ? AND estado != 'pagada' AND pagado_cents >= monto_cents AND mora_pagada_cents >= mora_cents").run(fechaPago, prestamoId);
+    }
+    if (monto > 0) registrarPago(db, prestamoId, { montoCents: monto, metodo, referencia: nota, fecha: fechaPago, registradoPor });
+    actualizarPrestamo(db, prestamoId, fechaPago);
+    return { total, monto, condonado };
   });
+}
+
+/** Compatibilidad: devolución del capital de un crédito de solo interés. */
+function cancelarSoloInteres(db, prestamoId, opciones = {}) {
+  const p = db.prepare('SELECT sistema FROM prestamos WHERE id = ?').get(prestamoId);
+  if (p && p.sistema !== 'interes') throw new ErrorNegocio('Solo aplica a créditos de solo interés');
+  return cancelarTotalmente(db, prestamoId, { ...opciones, referencia: opciones.referencia || 'Devolución del capital' }).monto;
+}
+
+// ---------------------------------------------------------------- Cierre mensual del inversionista
+/**
+ * Detalle mes a mes de una cartera, desde la primera cuota hasta la última: lo que le corresponde al
+ * inversionista (capital + rendimiento de las cuotas que vencen ese mes), cuánto de eso ya se cobró a los
+ * clientes, cuánto se le pagó y cuánto falta. Los meses futuros quedan "por venir".
+ */
+function cierreCartera(db, carteraId, hoy = fechas.hoy()) {
+  const ca = db.prepare('SELECT * FROM carteras WHERE id = ?').get(carteraId);
+  if (!ca) throw new ErrorNegocio('Cartera no encontrada');
+  const cuotas = db.prepare(
+    `SELECT c.*, p.monto_cents AS p_monto, p.frecuencia FROM cuotas c JOIN prestamos p ON p.id = c.prestamo_id
+     WHERE p.cartera_id = ? ORDER BY c.fecha_vencimiento`).all(carteraId);
+  const pagos = db.prepare('SELECT * FROM pagos_inversionista WHERE cartera_id = ? ORDER BY mes, fecha, id').all(carteraId);
+  const meses = new Set([...cuotas.map((c) => c.fecha_vencimiento.slice(0, 7)), ...pagos.map((g) => g.mes)]);
+  const filas = {};
+  if (meses.size) {
+    const orden = [...meses].sort();
+    for (let m = orden[0]; m <= orden.at(-1); m = fechas.sumarMeses(m + '-01', 1).slice(0, 7)) {
+      filas[m] = { mes: m, cuotas: 0, cobro_esperado: 0, cobrado: 0, inversionista: 0, inversionista_cobrado: 0, pagado: 0, pagos: [] };
+    }
+  }
+  for (const c of cuotas) {
+    const f = filas[c.fecha_vencimiento.slice(0, 7)];
+    const parte = parteInversionista(c, { monto_cents: c.p_monto, frecuencia: c.frecuencia }, ca.rendimiento_mensual);
+    f.cuotas++;
+    f.cobro_esperado += c.monto_cents;
+    f.cobrado += c.pagado_cents;
+    f.inversionista += parte;
+    f.inversionista_cobrado += c.monto_cents > 0 ? Math.round(parte * Math.min(1, c.pagado_cents / c.monto_cents)) : 0;
+  }
+  for (const g of pagos) { filas[g.mes].pagado += g.monto_cents; filas[g.mes].pagos.push(g); }
+  const mesActual = hoy.slice(0, 7);
+  let acumulado = 0;
+  const lista = Object.values(filas).map((f) => {
+    acumulado += f.pagado;
+    const porPagar = Math.max(0, f.inversionista - f.pagado);
+    const estado = f.mes > mesActual ? (f.pagado ? 'adelantado' : 'por_venir') : porPagar === 0 ? 'pagado' : f.pagado > 0 ? 'parcial' : 'pendiente';
+    return { ...f, por_pagar: porPagar, acumulado, estado, cerrado: f.mes < mesActual };
+  });
+  const sum = (k, filtro = () => true) => lista.filter(filtro).reduce((t, f) => t + f[k], 0);
+  return {
+    cartera: ca,
+    meses: lista,
+    totales: {
+      inversionista: sum('inversionista'),
+      pagado: sum('pagado'),
+      cobrado: sum('inversionista_cobrado'),
+      vencido_por_pagar: sum('por_pagar', (f) => f.mes <= mesActual),
+      por_venir: sum('por_pagar', (f) => f.mes > mesActual),
+      primer_mes: lista[0]?.mes || null,
+    },
+  };
+}
+
+function registrarPagoInversionista(db, carteraId, { mes, montoCents, fecha, metodo, nota, registradoPor }) {
+  if (!db.prepare('SELECT 1 FROM carteras WHERE id = ?').get(carteraId)) throw new ErrorNegocio('Cartera no encontrada');
+  if (!/^\d{4}-\d{2}$/.test(mes || '')) throw new ErrorNegocio('Mes inválido');
+  if (!(montoCents > 0)) throw new ErrorNegocio('Ingresa un monto válido');
+  return Number(db.prepare('INSERT INTO pagos_inversionista (cartera_id, mes, monto_cents, fecha, metodo, nota, registrado_por) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(carteraId, mes, montoCents, fecha || fechas.hoy(), metodo || 'transferencia', nota || null, registradoPor || null).lastInsertRowid);
+}
+
+/** Marca como pagados al inversionista todos los meses ya cerrados que tengan saldo (para poner al día el historial). */
+function ponerAlDiaInversionista(db, carteraId, { hasta, registradoPor } = {}) {
+  const { meses } = cierreCartera(db, carteraId);
+  const limite = hasta || fechas.hoy().slice(0, 7);
+  let n = 0;
+  transaccion(db, () => {
+    for (const f of meses) {
+      if (f.mes >= limite || f.por_pagar <= 0) continue;
+      const ultimo = fechas.sumarDias(fechas.sumarMeses(f.mes + '-01', 1), -1);
+      registrarPagoInversionista(db, carteraId, { mes: f.mes, montoCents: f.por_pagar, fecha: ultimo, nota: 'Puesta al día del historial', registradoPor });
+      n++;
+    }
+  });
+  return n;
 }
 
 /** Botón "Pagar cuota": salda la cuota indicada y las anteriores pendientes. */
@@ -446,6 +589,11 @@ function resumenCarteras(db) {
 
 module.exports = {
   cancelarSoloInteres,
+  cancelarTotalmente,
+  montoCancelacion,
+  cierreCartera,
+  registrarPagoInversionista,
+  ponerAlDiaInversionista,
   editarPrestamo,
   eliminarPrestamo,
   eliminarCartera,
