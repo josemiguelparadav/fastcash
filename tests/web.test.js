@@ -330,6 +330,11 @@ test('editar crédito, cliente nuevo desde el crédito, transferir, eliminar cr�
   assert.equal(db.prepare('SELECT cartera_id FROM prestamos WHERE id = ?').get(id).cartera_id, 2);
   assert.match((await adm.get(`/admin/prestamos/${id}`)).html, /transferido de «Cartera A» a «Cartera B»/);
 
+  // Cierre mensual y cancelado totalmente
+  assert.match((await adm.get('/admin/carteras/2/cierre')).html, /Cierre mensual/);
+  assert.equal((await adm.post('/admin/carteras/2/cierre/pagos', { mes: '2026-08', monto: '100', fecha: '2026-08-05' }, '/admin/carteras/2/cierre')).status, 302);
+  assert.match((await adm.get(`/admin/prestamos/${id}`)).html, /Cancelar totalmente/);
+
   // Eliminar cartera: código y contraseña obligatorios
   const pag = await adm.get('/admin/carteras/2/eliminar');
   const codigo = pag.html.match(/letter-spacing:3px[^>]*>([A-Z0-9]{5})</)[1];
@@ -341,6 +346,10 @@ test('editar crédito, cliente nuevo desde el crédito, transferir, eliminar cr�
   await adm.postSinToken('/admin/carteras/2/eliminar', { _csrf: tok, codigo: codigo2.toLowerCase(), password: 'admin12345', creditos: 'conservar' });
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM carteras WHERE id = 2').get().n, 0);
   assert.equal(db.prepare('SELECT cartera_id FROM prestamos WHERE id = ?').get(id).cartera_id, null);
+
+  await adm.post(`/admin/prestamos/${id}/cancelar`, { monto: '0', fecha: '2026-08-05' }, `/admin/prestamos/${id}`);
+  assert.equal(db.prepare('SELECT estado FROM prestamos WHERE id = ?').get(id).estado, 'pagado');
+  assert.match((await adm.get(`/admin/prestamos/${id}`)).html, /Cancelado totalmente/);
 
   // Eliminar crédito con contraseña
   await adm.post(`/admin/prestamos/${id}/eliminar`, { password: 'mala' }, `/admin/prestamos/${id}`);

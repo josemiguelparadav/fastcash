@@ -63,7 +63,7 @@
             <td class="num"><%= dinero(p.monto_cents) %></td><td class="num"><%= dinero(p.cuota_cents) %></td>
             <td><%= p.pagadas %>/<%= p.plazo %><div class="progreso"><i style="width:<%= Math.round(p.pagadas / p.plazo * 100) %>%"></i></div></td>
             <td class="num"><%= dinero(p.saldo_cents) %></td>
-            <td><span class="etq etq-<%= p.estado %>"><%= p.estado === 'en_mora' ? 'En mora' : p.estado === 'pagado' ? 'Pagado' : 'Activo' %></span></td>
+            <td><span class="etq etq-<%= p.estado %>"><%= ESTADOS[p.estado] %></span></td>
           </tr>
         <% }) %></tbody>
       </table></div>

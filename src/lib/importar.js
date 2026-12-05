@@ -59,7 +59,7 @@ function importarCartera(db, datos, { adminId, buscarArchivo, avisar = () => {} 
       }
       // Emparejar los créditos del archivo con los que el cliente ya tiene, para no duplicar:
       //  1) mismo monto y misma primera cuota → ya está;
-      //  2) mismo monto y primera cuota igual a "antes.fecha_primera_cuota" → se corrigen sus fechas (pagos intactos);
+      //  2) mismo monto y primera cuota igual a alguna de "antes" (objeto o lista) → se corrigen sus fechas (pagos intactos);
       //  3) mismo monto (editado a mano en la app) → se respeta tal como está.
       const existentes = db.prepare('SELECT * FROM prestamos WHERE cliente_id = ? ORDER BY id').all(clienteId);
       const usados = new Set();
@@ -67,7 +67,8 @@ function importarCartera(db, datos, { adminId, buscarArchivo, avisar = () => {} 
       const lista = (c.prestamos || []).map((p) => ({ p, montoCents: Math.round(p.monto * 100) }));
       const nuevos = lista.filter(({ p, montoCents }) => !tomar((x) => x.monto_cents === montoCents && x.fecha_primera_cuota === p.fecha_primera_cuota));
       const crear = nuevos.filter(({ p, montoCents }) => {
-        const viejo = p.antes && tomar((x) => x.monto_cents === montoCents && x.fecha_primera_cuota === p.antes.fecha_primera_cuota);
+        const antes = [].concat(p.antes || []).map((a) => a.fecha_primera_cuota);
+        const viejo = antes.length && tomar((x) => x.monto_cents === montoCents && antes.includes(x.fecha_primera_cuota));
         if (viejo) {
           svc.editarPrestamo(db, viejo.id, { fechaDesembolso: p.fecha_desembolso, fechaPrimeraCuota: p.fecha_primera_cuota });
           r.corregidos++;

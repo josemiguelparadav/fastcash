@@ -163,7 +163,8 @@ router.get('/prestamos/:id', (req, res) => {
   const pagos = db.prepare('SELECT g.*, u.nombre AS registrador FROM pagos g LEFT JOIN usuarios u ON u.id = g.registrado_por WHERE g.prestamo_id = ? ORDER BY g.fecha DESC, g.id DESC').all(id);
   const carteras = db.prepare('SELECT id, nombre FROM carteras ORDER BY id').all();
   const documentos = db.prepare('SELECT * FROM documentos WHERE cliente_id = ? ORDER BY id DESC').all(p.cliente_id);
-  res.render('admin/prestamo', { titulo: `Crédito #${id}`, p, cuotas, pagos, carteras, documentos, saldo: svc.saldoPrestamo(db, id), hoy: fechas.hoy(), METODOS, TIPOS_DOCUMENTO: docs.TIPOS_DOCUMENTO });
+  const cancelacion = p.estado === 'pagado' ? 0 : svc.montoCancelacion(db, id);
+  res.render('admin/prestamo', { titulo: `Crédito #${id}`, p, cuotas, pagos, carteras, documentos, cancelacion, saldo: svc.saldoPrestamo(db, id), hoy: fechas.hoy(), METODOS, TIPOS_DOCUMENTO: docs.TIPOS_DOCUMENTO });
 });
 
 router.post('/prestamos/:id/pagos', (req, res) => {
@@ -177,6 +178,21 @@ router.post('/prestamos/:id/pagos', (req, res) => {
     if (f > fechas.hoy()) throw new svc.ErrorNegocio('La fecha del pago no puede ser futura');
     svc.registrarPago(db, id, { montoCents: monto, metodo: METODOS.includes(req.body.metodo) ? req.body.metodo : 'efectivo', referencia: texto(req.body.referencia, 100), fecha: f, registradoPor: req.session.usuario.id });
     flash(req, 'ok', 'Pago registrado correctamente.');
+    res.redirect(volver);
+  });
+});
+
+router.post('/prestamos/:id/cancelar', (req, res) => {
+  const db = req.app.get('db');
+  const id = Number(req.params.id);
+  const volver = `/admin/prestamos/${id}`;
+  manejar(req, res, volver, () => {
+    const f = fecha(req.body.fecha) || fechas.hoy();
+    if (f > fechas.hoy()) throw new svc.ErrorNegocio('La fecha del pago no puede ser futura');
+    const monto = aCentavos(req.body.monto);
+    if (Number.isNaN(monto)) throw new svc.ErrorNegocio('Ingresa un monto válido');
+    const r = svc.cancelarTotalmente(db, id, { montoCents: monto, metodo: METODOS.includes(req.body.metodo) ? req.body.metodo : 'efectivo', fecha: f, registradoPor: req.session.usuario.id });
+    flash(req, 'ok', `Crédito cancelado totalmente: se cobraron ${res.locals.dinero(r.monto)}${r.condonado ? ` y se perdonaron ${res.locals.dinero(r.condonado)}` : ''}.`);
     res.redirect(volver);
   });
 });

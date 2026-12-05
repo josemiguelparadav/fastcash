@@ -5,7 +5,7 @@
 </div>
 <form method="get" class="en-linea" style="margin-bottom:12px;flex-wrap:wrap">
   <input name="q" value="<%= q %>" placeholder="Cliente, CI o institución" aria-label="Buscar">
-  <select name="estado" aria-label="Estado"><option value="">Todos los estados</option><% [['activo','Activos'],['en_mora','En mora'],['pagado','Pagados']].forEach(([k, v]) => { %><option value="<%= k %>" <%= filtro === k ? 'selected' : '' %>><%= v %></option><% }) %></select>
+  <select name="estado" aria-label="Estado"><option value="">Todos los estados</option><% [['activo','Activos'],['en_mora','En mora'],['pagado','Cancelados totalmente']].forEach(([k, v]) => { %><option value="<%= k %>" <%= filtro === k ? 'selected' : '' %>><%= v %></option><% }) %></select>
   <select name="cartera" aria-label="Cartera"><option value="">Todas las carteras</option><% carteras.forEach(c => { %><option value="<%= c.id %>" <%= carteraId === c.id ? 'selected' : '' %>><%= c.nombre %></option><% }) %></select>
   <button class="btn btn-sm btn-sec">Filtrar</button>
 </form>
@@ -23,7 +23,7 @@
         <td><%= p.pagadas %>/<%= p.plazo %><div class="progreso"><i style="width:<%= Math.round(p.pagadas / p.plazo * 100) %>%"></i></div></td>
         <td><%= p.proximo_vencimiento ? fecha(p.proximo_vencimiento) : '—' %></td>
         <td class="num"><strong><%= dinero(p.saldo_cents) %></strong></td>
-        <td><span class="etq etq-<%= p.estado %>"><%= p.estado === 'en_mora' ? 'En mora' : p.estado === 'pagado' ? 'Pagado' : 'Activo' %></span></td>
+        <td><span class="etq etq-<%= p.estado %>"><%= ESTADOS[p.estado] %></span></td>
       </tr>
     <% }) %></tbody>
   </table></div>
