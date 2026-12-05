@@ -36,7 +36,43 @@
 
 <div class="rejilla rejilla-2">
   <div>
-    <% if (p.estado !== 'pagado') { %>
+    <% if (p.estado !== 'pagado') { const capFuturo = cuotas.filter(c => c.estado !== 'pagada' && c.pagado_cents === 0 && c.fecha_vencimiento > hoy).reduce((t, c) => t + c.capital_cents, 0); %>
+    <div class="tarjeta formulario">
+      <h2>Abono a capital</h2>
+      <p class="sub">Pago extraordinario que baja el capital. Se recalculan las cuotas que todavía no vencieron (capital por vencer: <strong><%= dinero(capFuturo) %></strong>) con su interés sobre el capital nuevo. Las cuotas ya vencidas se siguen cobrando igual.</p>
+      <form method="post" action="/admin/prestamos/<%= p.id %>/abono" id="form-abono">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <div class="fila">
+          <div class="campo"><label for="monto_ab">Monto del abono (<%= config.moneda %>)</label><input id="monto_ab" name="monto" type="number" step="0.01" min="0.01" max="<%= num(capFuturo) %>" required></div>
+          <div class="campo"><label for="fecha_ab">Fecha</label><input id="fecha_ab" name="fecha" type="date" value="<%= hoy %>" max="<%= hoy %>"></div>
+        </div>
+        <div class="fila">
+          <div class="campo"><label for="modo_ab">¿Qué baja?</label><select id="modo_ab" name="modo"><option value="cuota">La cuota (mismo número de cuotas)</option><% if (p.sistema !== 'interes') { %><option value="plazo">El plazo (misma cuota, termina antes)</option><% } %></select></div>
+          <div class="campo"><label for="metodo_ab">Método</label><select id="metodo_ab" name="metodo"><% METODOS.forEach(m => { %><option value="<%= m %>"><%= METODOS_PAGO[m] %></option><% }) %></select></div>
+        </div>
+        <p class="pequeno" id="ab-previa" aria-live="polite"></p>
+        <button class="btn" type="submit">Registrar abono y recalcular</button>
+      </form>
+      <script>
+      (function () {
+        var f = document.getElementById('form-abono'), out = document.getElementById('ab-previa'), t;
+        var fmt = new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        var mon = <%- JSON.stringify(config.moneda).replace(/</g, '\\u003c') %>;
+        function d(c) { return mon + ' ' + fmt.format(c / 100); }
+        function prev() {
+          clearTimeout(t);
+          if (!f.monto.value) { out.textContent = ''; return; }
+          t = setTimeout(function () {
+            fetch('/admin/prestamos/<%= p.id %>/abono-simular?' + new URLSearchParams({ monto: f.monto.value, fecha: f.fecha.value, modo: f.modo.value }))
+              .then(function (r) { return r.json(); }).then(function (r) {
+                out.textContent = r.ok ? (r.capitalNuevo > 0 ? 'Quedaría: capital ' + d(r.capitalNuevo) + ' · ' + r.cuotas + ' cuota(s) de ' + d(r.cuotaNueva) : 'El capital quedaría en cero.') : r.error;
+              }).catch(function () {});
+          }, 300);
+        }
+        f.addEventListener('input', prev); f.addEventListener('change', prev);
+      })();
+      </script>
+    </div>
     <div class="tarjeta formulario">
       <h2>Cancelar totalmente</h2>
       <p class="sub">Para cancelar hoy, el cliente debe <strong><%= dinero(cancelacion) %></strong><%= p.sistema === 'interes' ? ' (capital + intereses pendientes)' : ' (todas las cuotas que faltan)' %>. Si le haces un descuento, pon el monto que paga: la diferencia se perdona y el crédito queda <strong>Cancelado totalmente</strong>.</p>
@@ -74,7 +110,7 @@
       <% if (!pagos.length) { %><p class="vacio">Sin pagos.</p><% } else { %>
       <div class="tabla-wrap"><table>
         <thead><tr><th>Fecha</th><th class="num">Monto</th><th>Método</th><th>Registró</th></tr></thead>
-        <tbody><% pagos.forEach(g => { %><tr><td><%= fecha(g.fecha) %></td><td class="num"><%= dinero(g.monto_cents) %></td><td><%= METODOS_PAGO[g.metodo] || g.metodo %><%= g.referencia ? ' · ' + g.referencia : '' %></td><td><%= g.registrador || '—' %></td></tr><% }) %></tbody>
+        <tbody><% pagos.forEach(g => { %><tr><td><%= fecha(g.fecha) %></td><td class="num"><%= dinero(g.monto_cents) %></td><td><%= String(g.tipo).startsWith('abono_') ? 'Abono a capital · ' : '' %><%= METODOS_PAGO[g.metodo] || g.metodo %><%= g.referencia ? ' · ' + g.referencia : '' %></td><td><%= g.registrador || '—' %></td></tr><% }) %></tbody>
       </table></div>
       <% } %>
     </div>

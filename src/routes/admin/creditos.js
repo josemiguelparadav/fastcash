@@ -182,6 +182,37 @@ router.post('/prestamos/:id/pagos', (req, res) => {
   });
 });
 
+router.get('/prestamos/:id/abono-simular', (req, res) => {
+  const db = req.app.get('db');
+  try {
+    const montoCents = aCentavos(req.query.monto);
+    if (Number.isNaN(montoCents)) throw new svc.ErrorNegocio('Ingresa un monto válido');
+    const r = svc.simularAbono(db, Number(req.params.id), { montoCents, fecha: fecha(req.query.fecha) || fechas.hoy(), modo: req.query.modo === 'plazo' ? 'plazo' : 'cuota' });
+    res.json({ ok: true, ...r });
+  } catch (e) {
+    if (!(e instanceof svc.ErrorNegocio)) throw e;
+    res.json({ ok: false, error: e.message });
+  }
+});
+
+router.post('/prestamos/:id/abono', (req, res) => {
+  const db = req.app.get('db');
+  const id = Number(req.params.id);
+  const volver = `/admin/prestamos/${id}`;
+  manejar(req, res, volver, () => {
+    const f = fecha(req.body.fecha) || fechas.hoy();
+    if (f > fechas.hoy()) throw new svc.ErrorNegocio('La fecha del abono no puede ser futura');
+    const monto = aCentavos(req.body.monto);
+    if (Number.isNaN(monto)) throw new svc.ErrorNegocio('Ingresa un monto válido');
+    const r = svc.abonarCapital(db, id, { montoCents: monto, fecha: f, modo: req.body.modo === 'plazo' ? 'plazo' : 'cuota', metodo: METODOS.includes(req.body.metodo) ? req.body.metodo : 'efectivo', referencia: texto(req.body.referencia, 100), registradoPor: req.session.usuario.id });
+    const d = res.locals.dinero;
+    flash(req, 'ok', r.capitalNuevo > 0
+      ? `Abono a capital de ${d(monto)} registrado. Capital pendiente: ${d(r.capitalAntes)} → ${d(r.capitalNuevo)}. Quedan ${r.cuotas} cuota(s) de ${d(r.cuotaNueva)}.`
+      : `Abono a capital de ${d(monto)} registrado: el capital quedó en cero.`);
+    res.redirect(volver);
+  });
+});
+
 router.post('/prestamos/:id/cancelar', (req, res) => {
   const db = req.app.get('db');
   const id = Number(req.params.id);
