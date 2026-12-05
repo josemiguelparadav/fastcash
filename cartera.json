@@ -1,0 +1,1048 @@
+{
+  "_nota": "DATOS REALES - PRIVADO. Esta carpeta está en .gitignore: no subir a git ni compartir.",
+  "configuracion": {
+    "razon_social": "Bruna Alvarez Accesorios",
+    "nombre_empresa": "FastCash"
+  },
+  "carteras": [
+    {
+      "clave": "c1",
+      "nombre": "Cartera 1",
+      "inversionista": "Por definir",
+      "rendimiento_mensual": 5,
+      "notas": "Resumen de cobros mensuales de intereses (planilla)."
+    },
+    {
+      "clave": "c2",
+      "nombre": "Cartera 2",
+      "inversionista": "O.S.O",
+      "rendimiento_mensual": 5
+    }
+  ],
+  "clientes": [
+    {
+      "nombre": "Mariela Soruco",
+      "institucion": "UAGRM",
+      "prestamos": [
+        {
+          "cartera": "c2",
+          "monto": 10000,
+          "plazo": 5,
+          "fecha_desembolso": "2026-09-01",
+          "fecha_primera_cuota": "2026-10-01",
+          "cuotas_pagadas": 2
+        }
+      ]
+    },
+    {
+      "nombre": "Victor Hugo Flores",
+      "institucion": "UAGRM",
+      "prestamos": [
+        {
+          "cartera": "c2",
+          "monto": 5000,
+          "plazo": 4,
+          "fecha_desembolso": "2026-09-01",
+          "fecha_primera_cuota": "2026-10-01",
+          "cuotas_pagadas": 2
+        }
+      ]
+    },
+    {
+      "nombre": "Cecilia Alejandra Cespedes Ruiz",
+      "institucion": "ENTEL",
+      "notas": "En la planilla la institución figura como \"ENTEL ( LUC\" (texto cortado): confirmar.",
+      "prestamos": [
+        {
+          "cartera": "c2",
+          "monto": 6000,
+          "plazo": 5,
+          "fecha_desembolso": "2026-09-01",
+          "fecha_primera_cuota": "2026-10-01",
+          "cuotas_pagadas": 2
+        }
+      ]
+    },
+    {
+      "nombre": "Luis Carlos Terrazas Dorado",
+      "institucion": "UAGRM",
+      "prestamos": [
+        {
+          "cartera": "c2",
+          "monto": 5000,
+          "plazo": 5,
+          "fecha_desembolso": "2026-10-09",
+          "fecha_primera_cuota": "2026-11-01",
+          "cuotas_pagadas": 1
+        }
+      ]
+    },
+    {
+      "nombre": "Octavio Adolfo Caceres Gonzales",
+      "ci": "5872554",
+      "telefono": "65049375",
+      "institucion": "UAGRM",
+      "cargo": "Sereno / Vigilante diurno",
+      "ingreso_liquido": 7407.56,
+      "fecha_ingreso_laboral": "2007-04-01",
+      "estado_civil": "Soltero",
+      "documentos": [
+        {
+          "archivo": "Cliente_5.pdf",
+          "tipo": "expediente",
+          "nota": "CI, recibo y plan, factura CRE, Infocenter, boleta de pago"
+        }
+      ],
+      "prestamos": [
+        {
+          "cartera": "c2",
+          "monto": 4000,
+          "plazo": 4,
+          "fecha_desembolso": "2026-10-09",
+          "fecha_primera_cuota": "2026-11-01",
+          "cuotas_pagadas": 1,
+          "descripcion": "Varios artículos femeninos"
+        },
+        {
+          "monto": 1000,
+          "plazo": 1,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-06",
+          "fecha_primera_cuota": "2026-12-20",
+          "cuotas_pagadas": 0,
+          "descripcion": "Aguinaldo: pago único en diciembre"
+        }
+      ]
+    },
+    {
+      "nombre": "Angela Patricia Hurtado Paz",
+      "ci": "7713301",
+      "ci_ext": "SC",
+      "institucion": "UAGRM",
+      "cargo": "Auxiliar administrativo",
+      "ingreso_liquido": 7990.63,
+      "fecha_nacimiento": "1989-08-27",
+      "estado_civil": "Soltera",
+      "direccion": "3er anillo, B. Santa Teresita, C. Pucará y Pitajaya",
+      "documentos": [
+        {
+          "archivo": "Cliente_6.pdf",
+          "tipo": "expediente",
+          "nota": "CI, Infocenter, factura CRE, boleta de pago, recibo y plan"
+        }
+      ],
+      "prestamos": [
+        {
+          "cartera": "c2",
+          "monto": 5000,
+          "plazo": 5,
+          "fecha_desembolso": "2026-10-09",
+          "fecha_primera_cuota": "2026-11-01",
+          "cuotas_pagadas": 1,
+          "descripcion": "Varios artículos femeninos"
+        },
+        {
+          "monto": 4000,
+          "plazo": 4,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-07-02",
+          "fecha_primera_cuota": "2026-08-01",
+          "cuotas_pagadas": 4,
+          "antes": {
+            "fecha_primera_cuota": "2026-07-02"
+          },
+          "cartera": "c1"
+        },
+        {
+          "monto": 2000,
+          "plazo": 1,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-06",
+          "fecha_primera_cuota": "2026-12-20",
+          "cuotas_pagadas": 0,
+          "descripcion": "Aguinaldo: pago único en diciembre"
+        },
+        {
+          "monto": 1000,
+          "plazo": 1,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-10",
+          "fecha_primera_cuota": "2026-12-20",
+          "cuotas_pagadas": 0,
+          "descripcion": "Aguinaldo: pago único en diciembre"
+        }
+      ]
+    },
+    {
+      "nombre": "Katherine Cabral Hurtado",
+      "ci": "7729581",
+      "ci_ext": "SC",
+      "institucion": "UAGRM",
+      "fecha_nacimiento": "1988-07-20",
+      "estado_civil": "Soltera",
+      "direccion": "Av. Virgen de Cotoca, B. La Bélgica, C. Diego Her",
+      "documentos": [
+        {
+          "archivo": "Cliente_7.pdf",
+          "tipo": "expediente",
+          "nota": "CI (Segip), recibo y plan, Infocenter"
+        }
+      ],
+      "prestamos": [
+        {
+          "cartera": "c2",
+          "monto": 6000,
+          "plazo": 5,
+          "fecha_desembolso": "2026-10-09",
+          "fecha_primera_cuota": "2026-11-01",
+          "cuotas_pagadas": 1,
+          "descripcion": "Varios artículos femeninos"
+        },
+        {
+          "monto": 5000,
+          "plazo": 5,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-07-05",
+          "fecha_primera_cuota": "2026-08-01",
+          "cuotas_pagadas": 4,
+          "antes": {
+            "fecha_primera_cuota": "2026-07-05"
+          },
+          "cartera": "c1"
+        }
+      ]
+    },
+    {
+      "nombre": "Roger Pedraza Moye",
+      "ci": "5401676",
+      "telefono": "63578910",
+      "institucion": "UAGRM",
+      "cargo": "Auxiliar administrativo B1",
+      "ingreso_liquido": 10473.21,
+      "estado_civil": "Soltero",
+      "notas": "En el recibo en papel la 5ª cuota dice 01/02/2027 (repetida); el plan correcto es 01/03/2027.",
+      "documentos": [
+        {
+          "archivo": "Cliente_8.pdf",
+          "tipo": "expediente",
+          "nota": "CI, boleta de pago, Infocenter, recibo y plan"
+        }
+      ],
+      "prestamos": [
+        {
+          "cartera": "c2",
+          "monto": 10000,
+          "plazo": 5,
+          "fecha_desembolso": "2026-10-09",
+          "fecha_primera_cuota": "2026-11-01",
+          "cuotas_pagadas": 1,
+          "descripcion": "Varios artículos femeninos"
+        },
+        {
+          "monto": 10000,
+          "plazo": 5,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-07-03",
+          "fecha_primera_cuota": "2026-08-01",
+          "cuotas_pagadas": 5,
+          "antes": {
+            "fecha_primera_cuota": "2026-07-03"
+          },
+          "cartera": "c1"
+        }
+      ]
+    },
+    {
+      "nombre": "Eulogio Espinoza Saucedo",
+      "ci": "4557825",
+      "institucion": "UAGRM",
+      "cargo": "Profesional Senior I",
+      "ingreso_liquido": 17782.02,
+      "fecha_ingreso_laboral": "1993-06-01",
+      "fecha_nacimiento": "1972-09-13",
+      "estado_civil": "Casado",
+      "ocupacion": "Administrador de empresas",
+      "direccion": "Urb. Galilea, C/2 N° 14",
+      "notas": "En la planilla figura como \"Eulogio Saucedo Espinoza\"; se usa el orden del CI.",
+      "documentos": [
+        {
+          "archivo": "Cliente_9.pdf",
+          "tipo": "expediente",
+          "nota": "CI, boleta de pago, factura CRE, Infocenter, recibo y plan"
+        }
+      ],
+      "prestamos": [
+        {
+          "cartera": "c2",
+          "monto": 10000,
+          "plazo": 5,
+          "fecha_desembolso": "2026-10-09",
+          "fecha_primera_cuota": "2026-11-01",
+          "cuotas_pagadas": 1,
+          "descripcion": "Varios artículos femeninos"
+        },
+        {
+          "monto": 10000,
+          "plazo": 5,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-07-02",
+          "fecha_primera_cuota": "2026-08-01",
+          "cuotas_pagadas": 5,
+          "antes": {
+            "fecha_primera_cuota": "2026-07-02"
+          },
+          "cartera": "c1"
+        },
+        {
+          "monto": 3000,
+          "plazo": 1,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-10",
+          "fecha_primera_cuota": "2026-12-20",
+          "cuotas_pagadas": 0,
+          "descripcion": "Aguinaldo: pago único en diciembre"
+        }
+      ]
+    },
+    {
+      "nombre": "Evelin Menacho Bracamonte",
+      "institucion": "Alcaldía Sector Salud",
+      "prestamos": [
+        {
+          "monto": 3000,
+          "plazo": 3,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-06-27",
+          "fecha_primera_cuota": "2026-08-01",
+          "cuotas_pagadas": 3,
+          "antes": [
+            {
+              "fecha_primera_cuota": "2026-06-27"
+            },
+            {
+              "fecha_primera_cuota": "2026-07-01"
+            }
+          ],
+          "cartera": "c1"
+        },
+        {
+          "monto": 1500,
+          "plazo": 1,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-01",
+          "fecha_primera_cuota": "2026-12-01",
+          "cuotas_pagadas": 0,
+          "antes": {
+            "fecha_primera_cuota": "2026-11-01"
+          }
+        }
+      ],
+      "notas": "Referida por Valdivia (alcaldía)"
+    },
+    {
+      "nombre": "Joselin Jessica Fuss Soliz",
+      "institucion": "Alcaldía Sector Salud",
+      "prestamos": [
+        {
+          "monto": 4000,
+          "plazo": 4,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-06-27",
+          "fecha_primera_cuota": "2026-08-01",
+          "cuotas_pagadas": 4,
+          "antes": [
+            {
+              "fecha_primera_cuota": "2026-06-27"
+            },
+            {
+              "fecha_primera_cuota": "2026-07-01"
+            }
+          ],
+          "cartera": "c1"
+        },
+        {
+          "monto": 4000,
+          "plazo": 4,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-12",
+          "fecha_primera_cuota": "2026-12-01",
+          "cuotas_pagadas": 0,
+          "antes": {
+            "fecha_primera_cuota": "2026-11-12"
+          }
+        }
+      ],
+      "notas": "Referida por Valdivia (alcaldía) / Leo"
+    },
+    {
+      "nombre": "Fatima Rosario Gomez Silva",
+      "institucion": "Alcaldía",
+      "prestamos": [
+        {
+          "monto": 4000,
+          "plazo": 4,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-07-01",
+          "fecha_primera_cuota": "2026-08-01",
+          "cuotas_pagadas": 4,
+          "antes": {
+            "fecha_primera_cuota": "2026-07-01"
+          },
+          "cartera": "c1"
+        },
+        {
+          "monto": 5000,
+          "plazo": 5,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-12",
+          "fecha_primera_cuota": "2026-12-01",
+          "cuotas_pagadas": 0,
+          "antes": {
+            "fecha_primera_cuota": "2026-11-12"
+          }
+        }
+      ],
+      "notas": "Referida por Don Lucho (alcaldía)"
+    },
+    {
+      "nombre": "Juan Carlos Valdivia Padilla",
+      "institucion": "Alcaldía Sector Salud",
+      "prestamos": [
+        {
+          "monto": 2000,
+          "plazo": 2,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-06-30",
+          "fecha_primera_cuota": "2026-08-01",
+          "cuotas_pagadas": 2,
+          "antes": [
+            {
+              "fecha_primera_cuota": "2026-06-30"
+            },
+            {
+              "fecha_primera_cuota": "2026-07-01"
+            }
+          ],
+          "cartera": "c1"
+        },
+        {
+          "monto": 3000,
+          "plazo": 3,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-13",
+          "fecha_primera_cuota": "2026-12-01",
+          "cuotas_pagadas": 0,
+          "antes": {
+            "fecha_primera_cuota": "2026-11-13"
+          }
+        }
+      ],
+      "notas": "Valdivia (alcaldía)"
+    },
+    {
+      "nombre": "Wilder Roca Arteaga",
+      "institucion": "UAGRM",
+      "prestamos": [
+        {
+          "monto": 10000,
+          "plazo": 5,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-07-03",
+          "fecha_primera_cuota": "2026-08-01",
+          "cuotas_pagadas": 4,
+          "antes": {
+            "fecha_primera_cuota": "2026-07-03"
+          },
+          "cartera": "c1"
+        },
+        {
+          "monto": 3000,
+          "plazo": 1,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-06",
+          "fecha_primera_cuota": "2026-12-20",
+          "cuotas_pagadas": 0,
+          "descripcion": "Aguinaldo: pago único en diciembre"
+        }
+      ]
+    },
+    {
+      "nombre": "Mario Medrano",
+      "institucion": "UAGRM",
+      "prestamos": [
+        {
+          "monto": 4000,
+          "plazo": 4,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-04",
+          "fecha_primera_cuota": "2026-12-01",
+          "cuotas_pagadas": 1,
+          "antes": {
+            "fecha_primera_cuota": "2026-11-04"
+          },
+          "cartera": "c2"
+        },
+        {
+          "monto": 1000,
+          "plazo": 1,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-06",
+          "fecha_primera_cuota": "2026-12-20",
+          "cuotas_pagadas": 0,
+          "descripcion": "Aguinaldo: pago único en diciembre"
+        }
+      ],
+      "notas": "Cartera Osito"
+    },
+    {
+      "nombre": "Senka Rivero",
+      "institucion": "UAGRM",
+      "prestamos": [
+        {
+          "monto": 4000,
+          "plazo": 4,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-05",
+          "fecha_primera_cuota": "2026-12-01",
+          "cuotas_pagadas": 1,
+          "antes": {
+            "fecha_primera_cuota": "2026-11-05"
+          },
+          "cartera": "c2"
+        },
+        {
+          "monto": 1000,
+          "plazo": 1,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-19",
+          "fecha_primera_cuota": "2026-12-20",
+          "cuotas_pagadas": 0,
+          "descripcion": "Aguinaldo: pago único en diciembre"
+        }
+      ],
+      "notas": "Cartera Osito / Leo"
+    },
+    {
+      "nombre": "Yelitza Isabel Flores Saavedra",
+      "institucion": "Alcaldía Sector Salud",
+      "prestamos": [
+        {
+          "monto": 4000,
+          "plazo": 4,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-06-29",
+          "fecha_primera_cuota": "2026-08-01",
+          "cuotas_pagadas": 4,
+          "antes": [
+            {
+              "fecha_primera_cuota": "2026-06-29"
+            },
+            {
+              "fecha_primera_cuota": "2026-07-01"
+            }
+          ],
+          "cartera": "c1"
+        }
+      ],
+      "notas": "Referida por Valdivia (alcaldía)"
+    },
+    {
+      "nombre": "Gerson Miguel Rosales Zeballos",
+      "institucion": "Alcaldía Sector Salud",
+      "prestamos": [
+        {
+          "monto": 1000,
+          "plazo": 2,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-06-29",
+          "fecha_primera_cuota": "2026-08-01",
+          "cuotas_pagadas": 2,
+          "antes": [
+            {
+              "fecha_primera_cuota": "2026-06-29"
+            },
+            {
+              "fecha_primera_cuota": "2026-07-01"
+            }
+          ],
+          "cartera": "c1"
+        }
+      ],
+      "notas": "Referido por Valdivia (alcaldía)"
+    },
+    {
+      "nombre": "Daniel Calatayud Cadario",
+      "institucion": "Jesús Nazareno",
+      "prestamos": [
+        {
+          "monto": 6000,
+          "plazo": 12,
+          "tasa": 10,
+          "sistema": "interes",
+          "fecha_desembolso": "2026-07-01",
+          "fecha_primera_cuota": "2026-08-01",
+          "cuotas_pagadas": 4,
+          "antes": {
+            "fecha_primera_cuota": "2026-07-01"
+          },
+          "descripcion": "Indefinido: solo interés mensual",
+          "cartera": "c1"
+        }
+      ],
+      "notas": "CJN"
+    },
+    {
+      "nombre": "Flavia Paz",
+      "institucion": "Jesús Nazareno",
+      "prestamos": [
+        {
+          "monto": 5000,
+          "plazo": 5,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-07-02",
+          "fecha_primera_cuota": "2026-08-01",
+          "cuotas_pagadas": 4,
+          "antes": {
+            "fecha_primera_cuota": "2026-07-02"
+          },
+          "cartera": "c1"
+        }
+      ],
+      "notas": "Leo CJN - Nadia Landivar"
+    },
+    {
+      "nombre": "Cristodulo",
+      "institucion": "Jesús Nazareno",
+      "prestamos": [
+        {
+          "monto": 3000,
+          "plazo": 12,
+          "tasa": 10,
+          "sistema": "interes",
+          "fecha_desembolso": "2026-07-10",
+          "fecha_primera_cuota": "2026-08-01",
+          "cuotas_pagadas": 4,
+          "antes": {
+            "fecha_primera_cuota": "2026-07-10"
+          },
+          "descripcion": "Indefinido: solo interés mensual",
+          "cartera": "c1"
+        }
+      ],
+      "notas": "CJN"
+    },
+    {
+      "nombre": "Maria Elena Martinez",
+      "institucion": "Alcaldía Sector Salud",
+      "prestamos": [
+        {
+          "monto": 3000,
+          "plazo": 3,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-07-07",
+          "fecha_primera_cuota": "2026-08-01",
+          "cuotas_pagadas": 3,
+          "antes": {
+            "fecha_primera_cuota": "2026-07-07"
+          },
+          "cartera": "c1"
+        }
+      ]
+    },
+    {
+      "nombre": "Nadia Landivar",
+      "institucion": "Jesús Nazareno",
+      "prestamos": [
+        {
+          "monto": 4500,
+          "plazo": 1,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-09-22",
+          "fecha_primera_cuota": "2026-10-01",
+          "cuotas_pagadas": 0,
+          "antes": {
+            "fecha_primera_cuota": "2026-09-22"
+          },
+          "pagos": [
+            {
+              "monto": 450,
+              "fecha": "2026-11-22"
+            }
+          ]
+        }
+      ],
+      "notas": "CJN / Don Hernan"
+    },
+    {
+      "nombre": "China (psicóloga CJN)",
+      "institucion": "Jesús Nazareno",
+      "prestamos": [
+        {
+          "monto": 17000,
+          "plazo": 12,
+          "tasa": 10,
+          "sistema": "interes",
+          "fecha_desembolso": "2026-09-22",
+          "fecha_primera_cuota": "2026-10-01",
+          "cuotas_pagadas": 1,
+          "antes": {
+            "fecha_primera_cuota": "2026-09-22"
+          },
+          "descripcion": "Indefinido: solo interés mensual"
+        }
+      ],
+      "notas": "Leo"
+    },
+    {
+      "nombre": "Papá de Nadia Landivar",
+      "institucion": "Jesús Nazareno",
+      "prestamos": [
+        {
+          "monto": 7000,
+          "plazo": 3,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-09-22",
+          "fecha_primera_cuota": "2026-10-01",
+          "cuotas_pagadas": 0,
+          "antes": {
+            "fecha_primera_cuota": "2026-09-22"
+          },
+          "pagos": [
+            {
+              "monto": 700,
+              "fecha": "2026-11-22"
+            }
+          ]
+        }
+      ],
+      "notas": "CJN / Leo"
+    },
+    {
+      "nombre": "Ana Paula",
+      "institucion": "Jesús Nazareno",
+      "prestamos": [
+        {
+          "monto": 6000,
+          "plazo": 12,
+          "tasa": 10,
+          "sistema": "interes",
+          "fecha_desembolso": "2026-10-05",
+          "fecha_primera_cuota": "2026-11-01",
+          "cuotas_pagadas": 2,
+          "antes": {
+            "fecha_primera_cuota": "2026-10-05"
+          },
+          "descripcion": "Indefinido: solo interés mensual"
+        }
+      ],
+      "notas": "Nadia / Leo"
+    },
+    {
+      "nombre": "Ana Maria Daco",
+      "institucion": "ANALU",
+      "prestamos": [
+        {
+          "monto": 3000,
+          "plazo": 3,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-10-21",
+          "fecha_primera_cuota": "2026-11-01",
+          "cuotas_pagadas": 1,
+          "antes": {
+            "fecha_primera_cuota": "2026-10-21"
+          }
+        }
+      ],
+      "notas": "Leo"
+    },
+    {
+      "nombre": "Maria Ericka Montaño",
+      "institucion": "UAGRM",
+      "prestamos": [
+        {
+          "monto": 6000,
+          "plazo": 4,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-04",
+          "fecha_primera_cuota": "2026-12-01",
+          "cuotas_pagadas": 3,
+          "antes": {
+            "fecha_primera_cuota": "2026-11-04"
+          }
+        }
+      ],
+      "notas": "Leo"
+    },
+    {
+      "nombre": "Don Jimenez",
+      "institucion": "UAGRM",
+      "prestamos": [
+        {
+          "monto": 5000,
+          "plazo": 1,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-04",
+          "fecha_primera_cuota": "2026-12-01",
+          "cuotas_pagadas": 0,
+          "antes": {
+            "fecha_primera_cuota": "2026-11-04"
+          },
+          "pagos": [
+            {
+              "monto": 5000,
+              "fecha": "2026-12-04"
+            }
+          ]
+        }
+      ],
+      "notas": "Leo"
+    },
+    {
+      "nombre": "Ivan Gil Flores",
+      "institucion": "Alianza (Nadia Landivar)",
+      "prestamos": [
+        {
+          "monto": 6000,
+          "plazo": 12,
+          "tasa": 10,
+          "sistema": "interes",
+          "fecha_desembolso": "2026-11-05",
+          "fecha_primera_cuota": "2026-12-01",
+          "cuotas_pagadas": 0,
+          "antes": {
+            "fecha_primera_cuota": "2026-11-05"
+          },
+          "descripcion": "Indefinido: solo interés mensual"
+        }
+      ],
+      "notas": "Don Hernan"
+    },
+    {
+      "nombre": "Sergio Baldelomar Vargas",
+      "institucion": "Jesús Nazareno",
+      "prestamos": [
+        {
+          "monto": 1500,
+          "plazo": 12,
+          "tasa": 10,
+          "sistema": "interes",
+          "fecha_desembolso": "2026-11-05",
+          "fecha_primera_cuota": "2026-12-01",
+          "cuotas_pagadas": 0,
+          "antes": {
+            "fecha_primera_cuota": "2026-11-05"
+          },
+          "descripcion": "Indefinido: solo interés mensual"
+        }
+      ],
+      "notas": "Nadia Landivar"
+    },
+    {
+      "nombre": "Mamá de Nadia Landivar",
+      "institucion": "Jesús Nazareno",
+      "prestamos": [
+        {
+          "monto": 6500,
+          "plazo": 12,
+          "tasa": 10,
+          "sistema": "interes",
+          "fecha_desembolso": "2026-11-06",
+          "fecha_primera_cuota": "2026-12-01",
+          "cuotas_pagadas": 0,
+          "antes": {
+            "fecha_primera_cuota": "2026-11-06"
+          },
+          "descripcion": "Indefinido: solo interés mensual"
+        }
+      ],
+      "notas": "Nadia Landivar / Leo"
+    },
+    {
+      "nombre": "Luis Alejandro Coelho Almaraz",
+      "institucion": "Amigo Leo",
+      "prestamos": [
+        {
+          "monto": 1800,
+          "plazo": 12,
+          "tasa": 10,
+          "sistema": "interes",
+          "fecha_desembolso": "2026-11-05",
+          "fecha_primera_cuota": "2026-12-01",
+          "cuotas_pagadas": 0,
+          "antes": {
+            "fecha_primera_cuota": "2026-11-05"
+          },
+          "descripcion": "Indefinido: solo interés mensual"
+        }
+      ],
+      "notas": "Leo"
+    },
+    {
+      "nombre": "Don Jimenez (Mariely Aguierre)",
+      "institucion": "UAGRM",
+      "prestamos": [
+        {
+          "monto": 3000,
+          "plazo": 1,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-05",
+          "fecha_primera_cuota": "2026-12-01",
+          "cuotas_pagadas": 0,
+          "antes": {
+            "fecha_primera_cuota": "2026-11-05"
+          },
+          "pagos": [
+            {
+              "monto": 3150,
+              "fecha": "2026-12-04"
+            }
+          ]
+        }
+      ],
+      "notas": "Leo"
+    },
+    {
+      "nombre": "Yolanda Cuellar Romero",
+      "institucion": "UAGRM",
+      "prestamos": [
+        {
+          "monto": 3000,
+          "plazo": 1,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-05",
+          "fecha_primera_cuota": "2026-12-01",
+          "cuotas_pagadas": 0,
+          "antes": {
+            "fecha_primera_cuota": "2026-11-05"
+          },
+          "pagos": [
+            {
+              "monto": 3150,
+              "fecha": "2026-12-04"
+            }
+          ]
+        }
+      ],
+      "notas": "Jiménez / Leo"
+    },
+    {
+      "nombre": "Rosman Harlym Arancibia",
+      "institucion": "UAGRM",
+      "prestamos": [
+        {
+          "monto": 4000,
+          "plazo": 4,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-06",
+          "fecha_primera_cuota": "2026-12-01",
+          "cuotas_pagadas": 1,
+          "antes": {
+            "fecha_primera_cuota": "2026-11-06"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "Cristian Israel Paz",
+      "institucion": "UAGRM",
+      "prestamos": [
+        {
+          "monto": 1000,
+          "plazo": 1,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-06",
+          "fecha_primera_cuota": "2026-12-20",
+          "cuotas_pagadas": 0,
+          "descripcion": "Aguinaldo: pago único en diciembre"
+        }
+      ]
+    },
+    {
+      "nombre": "Jose Luis Lizondo",
+      "institucion": "UAGRM",
+      "prestamos": [
+        {
+          "monto": 3000,
+          "plazo": 3,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-06",
+          "fecha_primera_cuota": "2026-12-01",
+          "cuotas_pagadas": 0,
+          "antes": {
+            "fecha_primera_cuota": "2026-11-06"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "Alberto Jimenez",
+      "institucion": "UAGRM",
+      "prestamos": [
+        {
+          "monto": 3000,
+          "plazo": 1,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-10",
+          "fecha_primera_cuota": "2026-12-20",
+          "cuotas_pagadas": 0,
+          "descripcion": "Aguinaldo: pago único en diciembre"
+        }
+      ]
+    },
+    {
+      "nombre": "Vladimir Flores Tejerina",
+      "institucion": "UAGRM",
+      "prestamos": [
+        {
+          "monto": 3000,
+          "plazo": 3,
+          "tasa": 10,
+          "sistema": "plano",
+          "fecha_desembolso": "2026-11-13",
+          "fecha_primera_cuota": "2026-12-01",
+          "cuotas_pagadas": 1,
+          "antes": {
+            "fecha_primera_cuota": "2026-11-13"
+          }
+        }
+      ]
+    }
+  ]
+}
