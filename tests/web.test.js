@@ -325,6 +325,20 @@ test('editar crédito, cliente nuevo desde el crédito, transferir, eliminar cr�
   // Un plan menor que lo ya pagado se rechaza
   assert.equal((await adm.post(`/admin/prestamos/${id}/editar`, { sistema: 'plano', tasa: '0', monto: '100', plazo: '1', frecuencia: 'mensual', fecha_desembolso: '2026-07-10', fecha_primera_cuota: '2026-08-01' }, `/admin/prestamos/${id}/editar`)).status, 400);
 
+  // Abono a capital: vista previa, registro y aparece en la página del crédito
+  const pagina = (await adm.get(`/admin/prestamos/${id}`)).html;
+  assert.match(pagina, /Abono a capital/);
+  const capPorVencer = db.prepare("SELECT SUM(capital_cents) AS s FROM cuotas WHERE prestamo_id = ? AND pagado_cents = 0 AND fecha_vencimiento > date('now')").get(id).s;
+  if (capPorVencer > 50_000) {
+    const prev = await adm.get(`/admin/prestamos/${id}/abono-simular?monto=500&modo=cuota`);
+    assert.match(prev.html, /"ok":true/);
+    const ab = await adm.post(`/admin/prestamos/${id}/abono`, { monto: '500', modo: 'cuota', metodo: 'efectivo' }, `/admin/prestamos/${id}`);
+    assert.equal(ab.location, `/admin/prestamos/${id}`);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM pagos WHERE prestamo_id = ? AND tipo = 'abono_cuota'").get(id).n, 1);
+    assert.match((await adm.get(`/admin/prestamos/${id}`)).html, /Abono a capital ·/);
+  }
+  assert.match((await adm.get(`/admin/prestamos/${id}/abono-simular?monto=99999999`)).html, /"ok":false/);
+
   // Transferir de cartera
   await adm.post(`/admin/prestamos/${id}/cartera`, { cartera_id: '2' }, `/admin/prestamos/${id}`);
   assert.equal(db.prepare('SELECT cartera_id FROM prestamos WHERE id = ?').get(id).cartera_id, 2);

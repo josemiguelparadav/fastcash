@@ -217,6 +217,7 @@ function editarPrestamo(db, prestamoId, cambios) {
     for (const c of plan) ins.run(prestamoId, c.numero, c.fecha_vencimiento, c.capital_cents, c.interes_cents, c.monto_cents);
     for (const g of db.prepare('SELECT * FROM pagos WHERE prestamo_id = ? ORDER BY fecha, id').all(prestamoId)) {
       actualizarPrestamo(db, prestamoId, g.fecha);
+      if (String(g.tipo).startsWith('abono_')) { reestructurarAbono(db, prestamoId, g.monto_cents, g.fecha, g.tipo.slice(6)); continue; }
       const sobra = aplicarMonto(db, prestamoId, g.monto_cents, g.fecha);
       if (sobra > 0) throw new ErrorNegocio(`Lo ya pagado supera el total del nuevo plan en ${(sobra / 100).toFixed(2)}. Revisa el monto o el plazo.`);
     }
@@ -245,6 +246,70 @@ function eliminarCartera(db, carteraId, { eliminarCreditos = false } = {}) {
     db.prepare('DELETE FROM pagos_inversionista WHERE cartera_id = ?').run(carteraId);
     db.prepare('DELETE FROM carteras WHERE id = ?').run(carteraId);
     return ids.length;
+  });
+}
+
+/**
+ * Abono extraordinario a capital en la fecha F: baja el capital de las cuotas que todavía no vencieron
+ * (y no tienen pagos) y rehace esas cuotas sobre el capital nuevo, con su interés recalculado.
+ *  - modo 'cuota': mismo número de cuotas, cuota más baja.
+ *  - modo 'plazo': misma porción de capital por cuota, menos cuotas (termina antes).
+ * Las cuotas ya vencidas siguen debiéndose igual. Devuelve el resumen del plan nuevo.
+ */
+function reestructurarAbono(db, prestamoId, montoCents, fechaAbono, modo = 'cuota') {
+  const p = db.prepare('SELECT * FROM prestamos WHERE id = ?').get(prestamoId);
+  const futuras = db.prepare("SELECT * FROM cuotas WHERE prestamo_id = ? AND estado != 'pagada' AND pagado_cents = 0 AND mora_cents = 0 AND fecha_vencimiento > ? ORDER BY numero").all(prestamoId, fechaAbono);
+  if (!futuras.length) throw new ErrorNegocio('No quedan cuotas por vencer para recalcular: registra el pago como un pago normal.');
+  const capital = futuras.reduce((t, c) => t + c.capital_cents, 0);
+  if (!(montoCents > 0)) throw new ErrorNegocio('Ingresa un monto válido');
+  if (montoCents > capital) throw new ErrorNegocio(`El abono supera el capital que falta vencer (${(capital / 100).toFixed(2)})`);
+  const nuevoCapital = capital - montoCents;
+  const primero = futuras[0];
+  let n = futuras.length;
+  if (modo === 'plazo' && p.sistema !== 'interes') {
+    const porCuota = Math.max(1, primero.capital_cents || Math.round(capital / n));
+    n = Math.max(1, Math.ceil(nuevoCapital / porCuota));
+  }
+  db.prepare(`UPDATE gestiones SET cuota_id = NULL WHERE cuota_id IN (${futuras.map(() => '?').join(',')})`).run(...futuras.map((c) => c.id));
+  db.prepare(`DELETE FROM cuotas WHERE id IN (${futuras.map(() => '?').join(',')})`).run(...futuras.map((c) => c.id));
+  let plan = [];
+  if (nuevoCapital > 0) {
+    plan = generarPlan({ sistema: p.sistema, montoCents: nuevoCapital, tasa: p.tasa, numeroCuotas: n, frecuencia: p.frecuencia, fechaPrimeraCuota: primero.fecha_vencimiento }).plan;
+    const ins = db.prepare('INSERT INTO cuotas (prestamo_id, numero, fecha_vencimiento, capital_cents, interes_cents, monto_cents) VALUES (?, ?, ?, ?, ?, ?)');
+    plan.forEach((c, i) => ins.run(prestamoId, primero.numero + i, c.fecha_vencimiento, c.capital_cents, c.interes_cents, c.monto_cents));
+  }
+  // El plazo original se conserva en el préstamo: editarPrestamo lo usa para rehacer el plan y reaplicar los abonos.
+  if (plan.length) db.prepare('UPDATE prestamos SET cuota_cents = ? WHERE id = ?').run(plan[0].monto_cents, prestamoId);
+  return { capitalAntes: capital, capitalNuevo: nuevoCapital, cuotas: plan.length, cuotaNueva: plan[0]?.monto_cents || 0 };
+}
+
+/** Vista previa del abono: cómo quedaría el plan, sin guardar nada. */
+function simularAbono(db, prestamoId, { montoCents, fecha, modo = 'cuota' }) {
+  let r = null;
+  try {
+    transaccion(db, () => {
+      r = reestructurarAbono(db, prestamoId, montoCents, fecha || fechas.hoy(), modo);
+      r.plan = db.prepare("SELECT numero, fecha_vencimiento, capital_cents, interes_cents, monto_cents, estado FROM cuotas WHERE prestamo_id = ? AND estado != 'pagada' ORDER BY numero").all(prestamoId);
+      throw new Simulacion();
+    });
+  } catch (e) {
+    if (!(e instanceof Simulacion)) throw e;
+  }
+  return r;
+}
+
+function abonarCapital(db, prestamoId, { montoCents, fecha, modo = 'cuota', metodo, referencia, registradoPor } = {}) {
+  const fechaAbono = fecha || fechas.hoy();
+  if (!['cuota', 'plazo'].includes(modo)) throw new ErrorNegocio('Elige si baja la cuota o el plazo');
+  return transaccion(db, () => {
+    const p = db.prepare('SELECT * FROM prestamos WHERE id = ?').get(prestamoId);
+    if (!p) throw new ErrorNegocio('Préstamo no encontrado');
+    if (p.estado === 'pagado') throw new ErrorNegocio('El crédito ya está cancelado totalmente');
+    const r = reestructurarAbono(db, prestamoId, montoCents, fechaAbono, modo);
+    db.prepare('INSERT INTO pagos (prestamo_id, monto_cents, fecha, metodo, referencia, tipo, registrado_por) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(prestamoId, montoCents, fechaAbono, metodo || 'efectivo', referencia || 'Abono a capital', `abono_${modo}`, registradoPor || null);
+    actualizarPrestamo(db, prestamoId);
+    return r;
   });
 }
 
@@ -379,10 +444,12 @@ function cierreCartera(db, carteraId, hoy = fechas.hoy()) {
   const ca = db.prepare('SELECT * FROM carteras WHERE id = ?').get(carteraId);
   if (!ca) throw new ErrorNegocio('Cartera no encontrada');
   const cuotas = db.prepare(
-    `SELECT c.*, p.monto_cents AS p_monto, p.frecuencia FROM cuotas c JOIN prestamos p ON p.id = c.prestamo_id
+    `SELECT c.*, p.monto_cents AS p_monto, p.frecuencia, p.sistema AS p_sistema, p.tasa AS p_tasa FROM cuotas c JOIN prestamos p ON p.id = c.prestamo_id
      WHERE p.cartera_id = ? ORDER BY c.fecha_vencimiento`).all(carteraId);
   const pagos = db.prepare('SELECT * FROM pagos_inversionista WHERE cartera_id = ? ORDER BY mes, fecha, id').all(carteraId);
-  const meses = new Set([...cuotas.map((c) => c.fecha_vencimiento.slice(0, 7)), ...pagos.map((g) => g.mes)]);
+  // Los abonos a capital son capital del inversionista: le corresponden en el mes en que se cobraron.
+  const abonos = db.prepare("SELECT g.* FROM pagos g JOIN prestamos p ON p.id = g.prestamo_id WHERE p.cartera_id = ? AND g.tipo LIKE 'abono_%'").all(carteraId);
+  const meses = new Set([...cuotas.map((c) => c.fecha_vencimiento.slice(0, 7)), ...pagos.map((g) => g.mes), ...abonos.map((g) => g.fecha.slice(0, 7))]);
   const filas = {};
   if (meses.size) {
     const orden = [...meses].sort();
@@ -392,13 +459,14 @@ function cierreCartera(db, carteraId, hoy = fechas.hoy()) {
   }
   for (const c of cuotas) {
     const f = filas[c.fecha_vencimiento.slice(0, 7)];
-    const parte = parteInversionista(c, { monto_cents: c.p_monto, frecuencia: c.frecuencia }, ca.rendimiento_mensual);
+    const parte = parteInversionista(c, { monto_cents: c.p_monto, frecuencia: c.frecuencia, sistema: c.p_sistema, tasa: c.p_tasa }, ca.rendimiento_mensual);
     f.cuotas++;
     f.cobro_esperado += c.monto_cents;
     f.cobrado += c.pagado_cents;
     f.inversionista += parte;
     f.inversionista_cobrado += c.monto_cents > 0 ? Math.round(parte * Math.min(1, c.pagado_cents / c.monto_cents)) : 0;
   }
+  for (const g of abonos) { const f = filas[g.fecha.slice(0, 7)]; f.inversionista += g.monto_cents; f.inversionista_cobrado += g.monto_cents; f.cobrado += g.monto_cents; f.abonos = (f.abonos || 0) + g.monto_cents; }
   for (const g of pagos) { filas[g.mes].pagado += g.monto_cents; filas[g.mes].pagos.push(g); }
   const mesActual = hoy.slice(0, 7);
   let acumulado = 0;
@@ -501,6 +569,11 @@ function cuotasPendientes(db, { desde, hasta, carteraId } = {}) {
 // ---------------------------------------------------------------- Proyecciones
 /** Parte del inversionista en una cuota: capital + rendimiento sobre el capital original. */
 function parteInversionista(cuota, prestamo, rendimientoMensual) {
+  // Plano / solo interés: el rendimiento es proporcional al interés de la cuota, así un abono a capital
+  // (que baja el interés) también baja el rendimiento. Sin el dato, sobre el monto otorgado.
+  if (prestamo.sistema && prestamo.sistema !== 'frances' && prestamo.tasa > 0) {
+    return cuota.capital_cents + Math.round((cuota.interes_cents * rendimientoMensual) / prestamo.tasa);
+  }
   const factor = 12 / PERIODOS_POR_ANIO[prestamo.frecuencia];
   return cuota.capital_cents + Math.round(prestamo.monto_cents * (rendimientoMensual / 100) * factor);
 }
@@ -518,7 +591,7 @@ function proyeccion(db, { desde, meses = 12, carteraId } = {}) {
 
   const cuotas = db
     .prepare(
-      `SELECT c.*, p.monto_cents AS p_monto, p.frecuencia, p.cartera_id, ca.rendimiento_mensual
+      `SELECT c.*, p.monto_cents AS p_monto, p.frecuencia, p.sistema AS p_sistema, p.tasa AS p_tasa, p.cartera_id, ca.rendimiento_mensual
        FROM cuotas c JOIN prestamos p ON p.id = c.prestamo_id LEFT JOIN carteras ca ON ca.id = p.cartera_id
        WHERE substr(c.fecha_vencimiento, 1, 7) BETWEEN ? AND ? ${carteraId ? 'AND p.cartera_id = ?' : ''}`
     )
@@ -530,7 +603,7 @@ function proyeccion(db, { desde, meses = 12, carteraId } = {}) {
     f.capital += c.capital_cents;
     f.interes += c.interes_cents;
     f.pendiente += c.monto_cents - c.pagado_cents;
-    const inv = c.cartera_id ? parteInversionista(c, { monto_cents: c.p_monto, frecuencia: c.frecuencia }, c.rendimiento_mensual) : 0;
+    const inv = c.cartera_id ? parteInversionista(c, { monto_cents: c.p_monto, frecuencia: c.frecuencia, sistema: c.p_sistema, tasa: c.p_tasa }, c.rendimiento_mensual) : 0;
     f.inversionista += inv;
     f.margen += c.monto_cents - inv;
   }
@@ -588,6 +661,8 @@ function resumenCarteras(db) {
 }
 
 module.exports = {
+  abonarCapital,
+  simularAbono,
   cancelarSoloInteres,
   cancelarTotalmente,
   montoCancelacion,

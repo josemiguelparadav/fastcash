@@ -141,6 +141,7 @@ CREATE TABLE IF NOT EXISTS pagos (
   fecha TEXT NOT NULL,
   metodo TEXT NOT NULL,
   referencia TEXT,
+  tipo TEXT NOT NULL DEFAULT 'cuota',  -- 'cuota' o 'abono_cuota' / 'abono_plazo' (abono extraordinario a capital)
   registrado_por INTEGER REFERENCES usuarios(id),
   creado_en TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -220,6 +221,10 @@ function abrir(archivo) {
   db.exec('PRAGMA foreign_keys = ON;');
   if (archivo !== ':memory:') db.exec('PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA);
+  // Columnas agregadas después (ALTER TABLE no pierde datos).
+  if (!db.prepare('PRAGMA table_info(pagos)').all().some((c) => c.name === 'tipo')) {
+    db.exec("ALTER TABLE pagos ADD COLUMN tipo TEXT NOT NULL DEFAULT 'cuota'");
+  }
   db.exec(`PRAGMA user_version = ${VERSION_ESQUEMA}`);
   const insertar = db.prepare('INSERT OR IGNORE INTO configuracion (clave, valor) VALUES (?, ?)');
   for (const [clave, valor] of Object.entries(CONFIG_POR_DEFECTO)) insertar.run(clave, valor);

@@ -245,3 +245,53 @@ test('cierre mensual del inversionista: corresponde, pagado y por venir', () => 
   assert.equal(svc.ponerAlDiaInversionista(db, ca, { hasta: '2026-12' }), 1);
   assert.equal(svc.cierreCartera(db, ca, '2026-12-05').totales.pagado, 240_000);
 });
+
+test('abono a capital: baja la cuota o el plazo, se reaplica al editar y suma al inversionista', () => {
+  const db = abrir(':memory:');
+  const ca = Number(db.prepare("INSERT INTO carteras (nombre, inversionista, rendimiento_mensual) VALUES ('C', 'Inv', 5)").run().lastInsertRowid);
+  const cl = svc.crearCliente(db, { nombre: 'Cliente Ficticio' });
+  const cuotasDe = (id) => db.prepare("SELECT numero, fecha_vencimiento, capital_cents, interes_cents, monto_cents FROM cuotas WHERE prestamo_id = ? AND estado != 'pagada' ORDER BY numero").all(id);
+  const nuevo = () => svc.crearPrestamo(db, { clienteId: cl, carteraId: ca, sistema: 'plano', montoCents: 400_000, tasa: 10, plazo: 4, fechaDesembolso: '2026-09-10', fechaPrimeraCuota: '2026-10-01' });
+  const pagarPrimera = (id) => svc.pagarCuota(db, db.prepare('SELECT id FROM cuotas WHERE prestamo_id = ? AND numero = 1').get(id).id, { fecha: '2026-10-01' });
+
+  // Baja la cuota: 3.000 por vencer − 1.000 = 2.000 en las mismas 3 cuotas, interés 10 % sobre 2.000
+  const a = nuevo(); pagarPrimera(a);
+  const previa = svc.simularAbono(db, a, { montoCents: 100_000, fecha: '2026-10-15' });
+  assert.equal(previa.capitalNuevo, 200_000);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM pagos WHERE prestamo_id = ?').get(a).n, 1); // la vista previa no guarda
+  const r = svc.abonarCapital(db, a, { montoCents: 100_000, fecha: '2026-10-15' });
+  assert.deepEqual([r.capitalAntes, r.capitalNuevo, r.cuotas], [300_000, 200_000, 3]);
+  let q = cuotasDe(a);
+  assert.equal(q.reduce((t, c) => t + c.capital_cents, 0), 200_000);
+  assert.ok(q.every((c) => c.interes_cents === 20_000));
+  assert.deepEqual(q.map((c) => c.fecha_vencimiento), ['2026-11-01', '2026-12-01', '2027-01-01']);
+  assert.equal(db.prepare("SELECT tipo FROM pagos WHERE prestamo_id = ? ORDER BY id DESC").get(a).tipo, 'abono_cuota');
+
+  // Editar el crédito rehace el plan y vuelve a aplicar el abono
+  svc.editarPrestamo(db, a, { descripcion: 'editado' });
+  assert.deepEqual(cuotasDe(a), q);
+
+  // Baja el plazo: mismo capital por cuota (1.000), termina antes
+  const b = nuevo(); pagarPrimera(b);
+  const rb = svc.abonarCapital(db, b, { montoCents: 100_000, fecha: '2026-10-15', modo: 'plazo' });
+  assert.equal(rb.cuotas, 2);
+  q = cuotasDe(b);
+  assert.deepEqual(q.map((c) => [c.numero, c.monto_cents]), [[2, 120_000], [3, 120_000]]);
+
+  // No puede superar el capital por vencer; abonar todo deja el crédito cancelado
+  assert.throws(() => svc.abonarCapital(db, b, { montoCents: 300_000, fecha: '2026-10-20' }), /supera/);
+  svc.abonarCapital(db, b, { montoCents: 200_000, fecha: '2026-10-20' });
+  assert.equal(db.prepare('SELECT estado FROM prestamos WHERE id = ?').get(b).estado, 'pagado');
+
+  // Solo interés: el abono baja el interés mensual
+  const c = svc.crearPrestamo(db, { clienteId: cl, sistema: 'interes', montoCents: 600_000, tasa: 10, plazo: 12, fechaDesembolso: '2026-06-01', fechaPrimeraCuota: '2026-07-01' });
+  svc.abonarCapital(db, c, { montoCents: 200_000, fecha: '2026-06-20' });
+  const qc = cuotasDe(c);
+  assert.equal(qc[0].monto_cents, 40_000);
+  assert.equal(qc.at(-1).capital_cents, 400_000);
+
+  // Cierre del inversionista: el abono de octubre se le entrega ese mes
+  const cierre = svc.cierreCartera(db, ca, '2026-12-05');
+  const oct = cierre.meses.find((m) => m.mes === '2026-10');
+  assert.equal(oct.inversionista, 2 * 120_000 + 100_000 + 100_000 + 200_000);
+});
